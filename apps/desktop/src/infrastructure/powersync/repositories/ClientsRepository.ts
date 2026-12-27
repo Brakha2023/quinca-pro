@@ -1,5 +1,5 @@
 import type { Transaction } from '@powersync/web';
-import type { CaisseRow, ClientRow } from '@quinca/shared-types';
+import type { ClientRow } from '@quinca/shared-types';
 import {
   calculerSolde, motifNonSupprimableClient, preparerImportClients, TYPES_EN_CAISSE, usagesClient,
   type Client, type ClientForm, type LigneImportClient, type ReglementForm, type ResultatImportClients, type UsagesClient,
@@ -286,16 +286,26 @@ export class ClientsRepository extends BaseRepository {
     });
   }
 
-  private async encaisser(tx: Transaction, ctx: ContexteReglement, form: ReglementForm, numero: string, description: string): Promise<void> {
-    const now = this.maintenant();
-    await tx.execute(
-      `INSERT INTO mouvements_tresorerie (id, type, categorie, montant, description, reference, caisse_id, utilisateur_id, filiale_id, date_operation, created_at)
-       VALUES (?, 'RECETTE', 'REGLEMENT_CLIENT', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [this.nouvelId(), form.montant, description, numero, form.caisse_id, ctx.utilisateurId, ctx.filialeId, now, now],
-    );
-    if (TYPES_EN_CAISSE.has(form.type_reglement)) {
-      const caisse = await tx.get<CaisseRow>('SELECT * FROM caisses WHERE id = ?', [form.caisse_id]);
-      await this.patch(tx, 'caisses', form.caisse_id, { solde_actuel: (caisse.solde_actuel ?? 0) + form.montant });
-    }
+  /**
+   * Le règlement d'un client au journal de caisse. L'écriture et la projection
+   * du solde sont au socle (`journaliserCaisse`).
+   *
+   * `sansProjection` hors espèces et mobile money : **cet écart est connu et
+   * reste à trancher**. Le serveur, lui, bouge le solde pour toute ligne
+   * portant un `caisse_id` — un chèque encaissé fait donc sauter le solde
+   * affiché au retour de la synchronisation. Voir le cartouche du socle.
+   */
+  private encaisser(tx: Transaction, ctx: ContexteReglement, form: ReglementForm, numero: string, description: string): Promise<void> {
+    return this.journaliserCaisse(tx, {
+      caisseId: form.caisse_id,
+      sens: 'RECETTE',
+      categorie: 'REGLEMENT_CLIENT',
+      montant: form.montant,
+      description,
+      reference: numero,
+      utilisateurId: ctx.utilisateurId,
+      filialeId: ctx.filialeId,
+      sansProjection: !TYPES_EN_CAISSE.has(form.type_reglement),
+    });
   }
 }

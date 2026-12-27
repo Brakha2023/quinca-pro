@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { CheckCircleIcon, PrinterIcon } from '@heroicons/react/24/outline';
-import { MODES_PAIEMENT, type ModePaiement } from '@quinca/shared-types';
+import { MODES_PAIEMENT, type ModePaiementPropose } from '@quinca/shared-types';
 import Bouton from '../../components/ui/Bouton';
 import { disponibiliteCredit } from '../../../core/clients';
 import { StockInsuffisantError } from '../../../core/stock';
@@ -58,7 +58,7 @@ export default function PaiementModal({ ctx, depot, format, livraison, peutForce
   const { lignes, client, remise, proforma, viderPanier } = usePOSStore();
   const totaux = useMemo(() => calculerTotaux(lignes, remise), [lignes, remise]);
 
-  const [mode, setMode] = useState<ModePaiement>('ESPECES');
+  const [mode, setMode] = useState<ModePaiementPropose>('ESPECES');
   const [montantPercu, setMontantPercu] = useState<number>(totaux.total_ttc);
   const [enCours, setEnCours] = useState(false);
   const [terminee, setTerminee] = useState<{ preparee: VentePreparee; lignes: LignePanier[]; client: Client | null; avoir: number; date: Date; numeroLivraison: string | null; numeroCourt: string; numeroCourtLivraison: string | null } | null>(null);

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { MODES_PAIEMENT, type ModePaiement } from '@quinca/shared-types';
+import { MODES_PAIEMENT, type ModePaiementPropose } from '@quinca/shared-types';
 import {
   LIBELLES_MODE_PAIEMENT, ajouterAuPanier, calculerTotaux, lignesPanierDepuisVente,
-  preparerVente, remiseDepuisVente, type LignePanier,
+  modeProposable, preparerVente, remiseDepuisVente, type LignePanier,
 } from '../../../core/ventes';
 import Bouton from '../../components/ui/Bouton';
 import type { Client } from '../../../core/clients';
@@ -43,7 +43,7 @@ export default function VenteEditionModal({ vente, filialeId, onClose }: Props) 
   const [lignes, setLignes] = useState<LignePanier[]>([]);
   const [remise, setRemise] = useState(0);
   const [clientId, setClientId] = useState(vente.client_id ?? '');
-  const [mode, setMode] = useState<ModePaiement>((vente.mode_paiement ?? 'ESPECES') as ModePaiement);
+  const [mode, setMode] = useState<ModePaiementPropose>(modeProposable(vente.mode_paiement));
   const [montantPercu, setMontantPercu] = useState(vente.montant_percu ?? 0);
   const [recherche, setRecherche] = useState('');
   const [enCours, setEnCours] = useState(false);

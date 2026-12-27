@@ -1,5 +1,5 @@
 import type { Transaction } from '@powersync/web';
-import type { CaisseRow, EmployeRow, PaieRow, PointageRow, StatutPointage } from '@quinca/shared-types';
+import type { EmployeRow, PaieRow, PointageRow, StatutPointage } from '@quinca/shared-types';
 import { TYPES_EN_CAISSE } from '../../../core/clients';
 import { genererCodeTiers } from '../../../core/commun/numerotation';
 import { numeroPiece } from '../../desktop/identitePoste';
@@ -195,16 +195,26 @@ export class EmployesRepository extends BaseRepository {
     await this.patch(tx, 'paies', paie.id, { primes: base.primes, retenues: base.retenues, avances: base.avances, ...calc, ...(patch.notes !== undefined ? { notes: patch.notes } : {}) });
   }
 
-  private async depenserEnCaisse(tx: Transaction, ctx: ContexteEmploye, caisseId: string, categorie: string, montant: number, description: string, reference: string, enCaisse: boolean): Promise<void> {
-    const now = this.maintenant();
-    await tx.execute(
-      `INSERT INTO mouvements_tresorerie (id, type, categorie, montant, description, reference, caisse_id, utilisateur_id, filiale_id, date_operation, created_at)
-       VALUES (?, 'DEPENSE', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [this.nouvelId(), categorie, montant, description, reference, caisseId, ctx.utilisateurId, ctx.filialeId, now, now],
-    );
-    if (enCaisse) {
-      const caisse = await tx.get<CaisseRow>('SELECT * FROM caisses WHERE id = ?', [caisseId]);
-      await this.patch(tx, 'caisses', caisseId, { solde_actuel: (caisse.solde_actuel ?? 0) - montant });
-    }
+  /**
+   * Une avance ou un salaire au journal de caisse. L'écriture et la projection
+   * du solde sont au socle (`journaliserCaisse`).
+   *
+   * `enCaisse` à faux hors espèces et mobile money : **écart connu, à
+   * trancher**. Le serveur bouge le solde pour toute ligne portant un
+   * `caisse_id` — un salaire viré fait donc sauter le solde affiché au retour
+   * de la synchronisation. Voir le cartouche du socle.
+   */
+  private depenserEnCaisse(tx: Transaction, ctx: ContexteEmploye, caisseId: string, categorie: string, montant: number, description: string, reference: string, enCaisse: boolean): Promise<void> {
+    return this.journaliserCaisse(tx, {
+      caisseId,
+      sens: 'DEPENSE',
+      categorie,
+      montant,
+      description,
+      reference,
+      utilisateurId: ctx.utilisateurId,
+      filialeId: ctx.filialeId,
+      sansProjection: !enCaisse,
+    });
   }
 }

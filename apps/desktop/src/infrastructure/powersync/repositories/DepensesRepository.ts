@@ -1,5 +1,5 @@
 import type { Transaction } from '@powersync/web';
-import type { CaisseRow, DepenseRow } from '@quinca/shared-types';
+import type { DepenseRow } from '@quinca/shared-types';
 import { depenseModifiable, type DepenseForm } from '../../../core/depenses';
 import { CATEGORIE_REOUVERTURE_DEPENSE } from '../../../core/tresorerie';
 import { numeroPiece } from '../../desktop/identitePoste';
@@ -185,15 +185,11 @@ export class DepensesRepository extends BaseRepository {
   }
 
   /**
-   * Une ligne de journal de caisse au titre d'une dépense, et la projection du
-   * solde qui va avec.
-   *
-   * Le solde n'est écrit ici **qu'en projection**, pour que l'écran réagisse
-   * tout de suite : c'est Postgres qui le tient, par delta sur chaque ligne du
-   * journal portant une caisse (`cumuler_mouvement_tresorerie`, migration
-   * `cumuls_serveur`).
+   * Le journal de caisse au titre d'une dépense : la pièce est la dépense, et
+   * sa catégorie propre passe au journal — c'est elle qui ventile la sortie.
+   * L'écriture et la projection du solde sont au socle (`journaliserCaisse`).
    */
-  private async mouvementCaisse(
+  private mouvementCaisse(
     tx: Transaction,
     ctx: ContexteDepense,
     depense: Pick<DepenseRow, 'numero' | 'caisse_id'>,
@@ -202,15 +198,15 @@ export class DepensesRepository extends BaseRepository {
     montant: number,
     description: string,
   ): Promise<void> {
-    const now = this.maintenant();
-    await tx.execute(
-      `INSERT INTO mouvements_tresorerie (id, type, categorie, montant, description, reference, caisse_id, utilisateur_id, filiale_id, date_operation, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [this.nouvelId(), sens, categorie, montant, description, depense.numero, depense.caisse_id, ctx.utilisateurId, ctx.filialeId, now, now],
-    );
-    if (!depense.caisse_id) return;
-    const caisse = await tx.get<CaisseRow>('SELECT * FROM caisses WHERE id = ?', [depense.caisse_id]);
-    const delta = sens === 'RECETTE' ? montant : -montant;
-    await this.patch(tx, 'caisses', depense.caisse_id, { solde_actuel: (caisse.solde_actuel ?? 0) + delta });
+    return this.journaliserCaisse(tx, {
+      caisseId: depense.caisse_id,
+      sens,
+      categorie,
+      montant,
+      description,
+      reference: depense.numero,
+      utilisateurId: ctx.utilisateurId,
+      filialeId: ctx.filialeId,
+    });
   }
 }

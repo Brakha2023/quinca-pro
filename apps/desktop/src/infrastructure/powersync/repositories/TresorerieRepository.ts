@@ -242,14 +242,22 @@ export class TresorerieRepository extends BaseRepository {
     });
   }
 
-  private async mouvementer(tx: Transaction, ctx: ContexteTresorerie, caisseId: string, type: 'RECETTE' | 'DEPENSE', categorie: string, montant: number, description: string | null, reference: string): Promise<void> {
-    const now = this.maintenant();
-    await tx.execute(
-      `INSERT INTO mouvements_tresorerie (id, type, categorie, montant, description, reference, caisse_id, utilisateur_id, filiale_id, date_operation, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [this.nouvelId(), type, categorie, montant, description, reference, caisseId, ctx.utilisateurId, ctx.filialeId, now, now],
-    );
-    const caisse = await tx.get<CaisseRow>('SELECT * FROM caisses WHERE id = ?', [caisseId]);
-    await this.patch(tx, 'caisses', caisseId, { solde_actuel: (caisse.solde_actuel ?? 0) + (type === 'RECETTE' ? montant : -montant) });
+  /**
+   * Le journal de caisse pour les mouvements de trésorerie eux-mêmes :
+   * versement, retrait, opération libre, transferts entre caisses et entre
+   * filiales. L'écriture et la projection du solde sont au socle
+   * (`journaliserCaisse`) ; ici ne reste que ce qui est propre au module.
+   */
+  private mouvementer(tx: Transaction, ctx: ContexteTresorerie, caisseId: string, type: 'RECETTE' | 'DEPENSE', categorie: string, montant: number, description: string | null, reference: string): Promise<void> {
+    return this.journaliserCaisse(tx, {
+      caisseId,
+      sens: type,
+      categorie,
+      montant,
+      description,
+      reference,
+      utilisateurId: ctx.utilisateurId,
+      filialeId: ctx.filialeId,
+    });
   }
 }

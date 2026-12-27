@@ -21,7 +21,7 @@ PowerSync rejoue vers Supabase quand la connexion revient.
 Les utilisateurs sont des gérants, des caissiers et des magasiniers, pas des
 informaticiens. L'écran doit dire ce qu'il fait en français courant.
 
-Version actuelle : **0.4.0**. Installeur Windows produit le 6 novembre 2026.
+Version actuelle : **1.4.0**. Installeur Windows produit le 23 novembre 2026.
 
 ---
 
@@ -70,7 +70,7 @@ Tout depuis `apps/desktop/`, sauf mention contraire.
 | Types | `pnpm exec tsc -p tsconfig.json --noEmit` |
 | Lint | `pnpm run lint` |
 | Tests unitaires | `pnpm exec vitest run` |
-| Chaîne e2e (18 scénarios) | `E2E_BASE_URL=http://localhost:1421 NODE_PATH="<racine>/node_modules/.pnpm/playwright@1.58.2/node_modules" pnpm run e2e` |
+| Chaîne e2e (19 scénarios) | `E2E_BASE_URL=http://localhost:1421 NODE_PATH="<racine>/node_modules/.pnpm/playwright@1.58.2/node_modules" pnpm run e2e` |
 | Guide PDF | depuis la racine : `NODE_PATH="$(pwd)/node_modules/.pnpm/playwright@1.58.2/node_modules" node docs/generer-pdf.cjs` |
 | **Installeur Windows** | depuis la racine : `pnpm build:windows` (= `apps/desktop/scripts/windows/build.sh`) |
 
@@ -103,9 +103,25 @@ modifications en cours sont donc embarquées, commitées ou non.
 Avant tout commit, dans cet ordre : **types → lint → tests unitaires → chaîne
 e2e complète**. Les quatre doivent être verts.
 
-Repères actuels, à comparer : **746 tests unitaires** (64 fichiers),
-**744 assertions e2e**, lint à **0 erreur / 17 avertissements** (les 17 sont
-anciens et connus ; en ajouter un est une régression).
+Repères **mesurés le 26 décembre 2026**, à comparer : **847 tests unitaires**
+(70 fichiers, 8,6 s), **849 assertions e2e** (19 scénarios), lint à **0 erreur /
+20 avertissements**, `tsc` et `pnpm build` muets.
+
+Date le relevé quand tu le refais. Le précédent annonçait 746 / 744 / 17 et
+n'avait pas été repris depuis : l'écart ne s'est vu qu'en recomptant, et un
+repère faux ne détecte plus rien — c'est le garde-fou qui dérive avant le code.
+
+### Les 20 avertissements, nommés
+Les compter sans les ventiler revient à ne pas les compter : un neuf se cache
+dans le total. Ils tiennent à deux causes, aucune ne demandant de correction —
+le `watch()` de react-hook-form, que le compilateur React ne sait pas
+mémoïser, et un fichier d'écran qui exporte une constante à côté de son
+composant.
+
+| Règle | Nb | Où |
+|---|---|---|
+| `react-hooks/incompatible-library` | 12 | un par fichier : `articles/ArticleFormModal`, `clients/ReglementModal`, `depenses/DepenseFormModal`, `employes/EmployeFormModal`, `fournisseurs/ReglementFournisseurModal`, `parametres/FiscalitePanel`, `parametres/modales`, et les cinq de `tresorerie/` — `OperationPanel`, `RetraitPanel`, `TransfertCaissePanel`, `TransfertFilialePanel`, `VersementPanel` |
+| `react-refresh/only-export-components` | 8 | `depenses/DepenseDetailsModal` (2), `ventes/VenteDetailsModal` (2), puis `components/ui/FormField`, `clients/ClientDetailsModal`, `pilotage/Infobulle`, `stock/LignesBonEditor` (1 chacun) |
 
 ### Ne modifie jamais les sources pendant que la chaîne e2e tourne
 Vite recharge à chaud, et le scénario qui simule la coupure réseau voit passer
@@ -196,7 +212,7 @@ session ont été prouvés ainsi ; sans cela on corrige une intuition.
 
 ### Impression
 - **Le langage visuel du papier est dans `index.css`**, pas dans les
-  vingt-sept documents : trois variables sur `.document` (`--doc-encre`,
+  trente et un documents : trois variables sur `.document` (`--doc-encre`,
   `--doc-filet`, `--doc-fond`, `--doc-rayon`) et des pièces nommées
   (`document-bloc` + `document-bloc-titre`, `document-champs`,
   `document-reference`, `document-cachets`, `document-arrete`,
@@ -271,7 +287,7 @@ endroits** et ne doivent pas changer ; 800/900/950 sont la nuit.
 | `components/ui/Carte` | Carte à bandeau bleu nuit + icône. `nu` pour un tableau qui touche les bords ; `sousEntier` quand la ligne `sous` ne doit pas être coupée (le périmètre d'une liste filtrée, qui dit ce qui s'imprime). Un tableau posé dans une carte `nu` a besoin de son propre `overflow-x-auto` : la carte rogne ce qui dépasse. |
 | `components/ui/Pagination` + `hooks/usePagination` | Pages de 50 ; un filtre ramène en page 1, pas le total qui bouge. |
 | `components/print/DocumentImprimable` | Aperçu A4 ; l'orientation se mesure seule. |
-| `components/print/CorpsDocument` | La feuille elle-même : en-tête, logo, filigrane et mentions tirés de Paramètres → Entreprise. Vingt-sept pièces passent par là. `features/pos/FactureVente` ne l'utilise pas (mise en page propre) mais tire le même en-tête par `enteteDocument`. |
+| `components/print/CorpsDocument` | La feuille elle-même : en-tête, logo, filigrane et mentions tirés de Paramètres → Entreprise. Trente et une pièces passent par là. `features/pos/FactureVente` ne l'utilise pas (mise en page propre) mais tire le même en-tête par `enteteDocument`. |
 | `components/ui/Indicateur` | Tuile de chiffre, teinte + pastille d'icône. La teinte dit la **nature** du chiffre, jamais s'il est bon. `nuit` laisse la tuile blanche : réservée aux chiffres de référence en tête ou en queue de série, sinon elle ressort comme sélectionnée. |
 | `.tableau` (dans `index.css`) | Tous les tableaux d'écran : entête bleuté, zébrure, survol, ligne au clavier. Les teintes se superposent en `background-image` pour ne pas effacer une ligne d'alerte. |
 
@@ -356,10 +372,19 @@ dans les 43 fichiers d'écran.
 
 ## 9. Où en est le projet
 
-Livré en 0.4.0 (voir [CHANGELOG.md](CHANGELOG.md) pour le détail) : remise en
-francs, catégories de trésorerie, menu **Rapports** (marge par catégorie),
-pagination de vingt écrans, boutons qui montrent leur travail, impression
-reprise de bout en bout, polices embarquées, et l'habillage bleu nuit / orange.
+Livré en **1.4.0**, le 23 novembre 2026 (voir [CHANGELOG.md](CHANGELOG.md) pour
+le détail) : l'argent ne bouge qu'à un geste nommé — la caisse reçoit à la
+validation de journée, elle paie à l'approbation d'une dépense —, rien ne
+s'efface (toute correction se contre-passe et se lit), chaque total du tableau
+de bord porte le raccourci qui le détaille, la remise fournisseur se donne en
+francs sur le bon entier, bon de commande compris, et l'habillage bleu nuit /
+orange couvre toute l'application et non plus le seul tableau de bord. Le poids
+unitaire des articles, et le tonnage qui s'en déduit sur les bons, sont arrivés
+le 22 novembre.
+
+0.4.0 (3 novembre) est la version précédente : remise en francs à l'entrée en
+stock, catégories de trésorerie, menu **Rapports** (marge par catégorie),
+pagination de vingt écrans, impression reprise de bout en bout.
 
 ### Resté en suspens
 

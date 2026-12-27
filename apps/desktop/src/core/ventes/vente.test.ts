@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ajouterAuPanier, calculerLigne, calculerTotaux, remiseCommerciale, type LignePanier } from './panier';
-import { VenteInvalideError, preparerVente } from './vente';
+import { VenteInvalideError, modeProposable, preparerVente, type Paiement } from './vente';
 import type { Client } from '../clients';
 
 const POSTE = { caisse: 'C01', code: 'K7Q' };
@@ -96,5 +96,37 @@ describe('preparerVente', () => {
 
   it('refuse un ticket vide', () => {
     expect(() => preparerVente({ ...base, lignes: [], paiement: { mode_paiement: 'ESPECES', montant_percu: 0 } }, POSTE)).toThrow(/vide/);
+  });
+});
+
+describe('modes de paiement proposés', () => {
+  it('garde un mode encore proposé', () => {
+    expect(modeProposable('ESPECES')).toBe('ESPECES');
+    expect(modeProposable('MOBILE_MONEY')).toBe('MOBILE_MONEY');
+    expect(modeProposable('CREDIT')).toBe('CREDIT');
+  });
+
+  // Le chèque n'est plus encaissé au comptoir : un ticket d'avant son retrait
+  // ne peut pas être corrigé sous un mode que l'application refuse désormais.
+  it('ramène aux espèces un ticket enregistré au chèque', () => {
+    expect(modeProposable('CHEQUE')).toBe('ESPECES');
+  });
+
+  it('ramène aux espèces une vente sans mode', () => {
+    expect(modeProposable(null)).toBe('ESPECES');
+    expect(modeProposable(undefined)).toBe('ESPECES');
+    expect(modeProposable('')).toBe('ESPECES');
+  });
+
+  // L'écran cache le chèque et le type l'interdit ; le domaine doit le refuser
+  // aussi, sans quoi une vente au chèque resterait possible par un appel direct
+  // au dépôt. La conversion reproduit un appelant non typé : un scénario e2e en
+  // `.cjs`, ou un poste resté sur une version d'avant le retrait.
+  it('refuse une vente au chèque, et dit quoi faire à la place', () => {
+    const auCheque = { mode_paiement: 'CHEQUE', montant_percu: 11800 } as unknown as Paiement;
+    expect(() => preparerVente(
+      { lignes: [ligne()], remise: 0, client: null, paiement: auCheque, livraison: null, notes: '' },
+      POSTE,
+    )).toThrow(/ne s'encaisse pas au comptoir.*compte du client/);
   });
 });

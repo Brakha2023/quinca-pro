@@ -54,6 +54,25 @@ export const CATEGORIE_REOUVERTURE_VENTE = 'REOUVERTURE_VENTE';
  */
 export const CATEGORIE_REOUVERTURE_DEPENSE = 'REOUVERTURE_DEPENSE';
 
+/**
+ * Les catégories dont la **somme signée** dit ce que la caisse détient au titre
+ * d'une vente (voir `VentesRepository.versementNet`).
+ *
+ * Elles étaient écrites en clair dans la requête, et c'était un piège : ajouter
+ * une catégorie liée à la vente sans l'inscrire ici fausse le net détenu — et
+ * un net faux fait **verser deux fois** à la validation, ou ressortir un
+ * montant qui n'est plus là. La liste est donc nommée, à côté des catégories
+ * qu'elle rassemble.
+ *
+ * `CORRECTION_VENTE` n'est plus produit — une vente se corrige avant d'être
+ * versée en caisse — mais les mouvements d'avant ce changement le portent :
+ * une vente corrigée à l'époque a sa contre-passation sous ce code, et la
+ * retirer d'ici relirait son versement comme encore en caisse.
+ */
+export const CATEGORIES_CAISSE_VENTE: readonly string[] = [
+  'VENTE', 'CORRECTION_VENTE', 'ANNULATION_VENTE', CATEGORIE_REOUVERTURE_VENTE,
+];
+
 export const LIBELLES_CATEGORIE: Record<string, string> = {
   VENTE: 'Vente', REGLEMENT_CLIENT: 'Règlement client', ANNULATION_VENTE: 'Annulation de vente', REGLEMENT_FOURNISSEUR: 'Règlement fournisseur',
   // `CORRECTION_VENTE` n'est plus produit — une vente se corrige avant d'être

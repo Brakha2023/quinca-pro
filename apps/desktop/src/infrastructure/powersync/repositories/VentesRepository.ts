@@ -1,8 +1,8 @@
 import type { Transaction } from '@powersync/web';
-import type { CaisseRow, ClientRow, LigneVenteRow, StatutVente, VenteRow } from '@quinca/shared-types';
+import type { ClientRow, LigneVenteRow, StatutVente, VenteRow } from '@quinca/shared-types';
 import { calculerSolde } from '../../../core/clients';
 import { codeAnnulationDefini, normaliserCodeAnnulation } from '../../../core/parametres';
-import { CATEGORIE_REOUVERTURE_VENTE } from '../../../core/tresorerie';
+import { CATEGORIES_CAISSE_VENTE, CATEGORIE_REOUVERTURE_VENTE } from '../../../core/tresorerie';
 import { arrondirFcfa } from '../../../core/commun/prix';
 import { verifierEmpreinte } from '../../auth/empreinteLocale';
 import { codePoste, numeroCourt, numeroPiece } from '../../desktop/identitePoste';
@@ -363,30 +363,34 @@ export class VentesRepository extends BaseRepository {
    * la présence d'une ligne. Les catégories d'avant ce changement sont
    * comptées aussi : une vente corrigée ou annulée à l'époque porte les
    * contre-passations de son temps.
+   *
+   * Les catégories retenues sont nommées dans `CATEGORIES_CAISSE_VENTE`, et
+   * non écrites ici : une catégorie liée à la vente oubliée fausserait le net
+   * détenu, donc ferait verser deux fois à la validation.
    */
   private async versementNet(tx: Transaction, numero: string | null): Promise<number> {
     if (!numero) return 0;
+    const trous = CATEGORIES_CAISSE_VENTE.map(() => '?').join(', ');
     const r = await tx.getOptional<{ net: number | null }>(
       `SELECT COALESCE(SUM(CASE WHEN type = 'RECETTE' THEN montant ELSE -montant END), 0) AS net
          FROM mouvements_tresorerie
-        WHERE reference = ? AND categorie IN ('VENTE', 'CORRECTION_VENTE', 'ANNULATION_VENTE', ?)`,
-      [numero, CATEGORIE_REOUVERTURE_VENTE],
+        WHERE reference = ? AND categorie IN (${trous})`,
+      [numero, ...CATEGORIES_CAISSE_VENTE],
     );
     return arrondirFcfa(r?.net ?? 0);
   }
 
   /**
-   * Une ligne de journal de caisse au titre d'une vente, et la projection du
-   * solde qui va avec.
+   * Le journal de caisse au titre d'une vente : la pièce est le ticket, et
+   * c'est son numéro qui porte la ligne — `versementNet` le relit pour savoir
+   * ce que la caisse détient encore. L'écriture elle-même et la projection du
+   * solde sont au socle (`journaliserCaisse`).
    *
-   * Le solde n'est écrit ici **qu'en projection**, pour que l'écran réagisse
-   * tout de suite : c'est Postgres qui le tient, par delta sur chaque ligne du
-   * journal portant une caisse (`cumuler_mouvement_tresorerie`, migration
-   * `cumuls_serveur`). Tout mode de paiement verse donc, carte comprise — le
-   * poste ne pourrait pas en décider autrement, le serveur renverrait son
-   * calcul et effacerait la nuance.
+   * Tout mode de paiement verse, carte comprise : le poste ne pourrait pas en
+   * décider autrement, le serveur renverrait son calcul et effacerait la
+   * nuance.
    */
-  private async mouvementCaisse(
+  private mouvementCaisse(
     tx: Transaction,
     ctx: { utilisateurId: string | null },
     vente: Pick<VenteRow, 'numero' | 'caisse_id' | 'filiale_id'>,
@@ -395,16 +399,16 @@ export class VentesRepository extends BaseRepository {
     montant: number,
     description: string,
   ): Promise<void> {
-    const now = this.maintenant();
-    await tx.execute(
-      `INSERT INTO mouvements_tresorerie (id, type, categorie, montant, description, reference, caisse_id, utilisateur_id, filiale_id, date_operation, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [this.nouvelId(), sens, categorie, montant, description, vente.numero, vente.caisse_id, ctx.utilisateurId, vente.filiale_id, now, now],
-    );
-    if (!vente.caisse_id) return;
-    const caisse = await tx.get<CaisseRow>('SELECT * FROM caisses WHERE id = ?', [vente.caisse_id]);
-    const delta = sens === 'RECETTE' ? montant : -montant;
-    await this.patch(tx, 'caisses', vente.caisse_id, { solde_actuel: (caisse.solde_actuel ?? 0) + delta });
+    return this.journaliserCaisse(tx, {
+      caisseId: vente.caisse_id,
+      sens,
+      categorie,
+      montant,
+      description,
+      reference: vente.numero,
+      utilisateurId: ctx.utilisateurId,
+      filialeId: vente.filiale_id,
+    });
   }
 
   /**

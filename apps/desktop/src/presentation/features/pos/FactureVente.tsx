@@ -47,8 +47,20 @@ const montant = (valeur: number) => valeur.toLocaleString('fr-FR', { minimumFrac
 /** Les totaux s'arrêtent au franc : le FCFA n'a pas de centimes. */
 const entier = (valeur: number) => Math.round(valeur).toLocaleString('fr-FR');
 
-/** Modes de paiement proposés en pied de facture, hors crédit (porté par COMPTANT / CRÉDIT). */
-const MODES_COCHES: ModePaiement[] = ['ESPECES', 'CHEQUE', 'MOBILE_MONEY'];
+/**
+ * Modes de paiement proposés en pied de facture, hors crédit (porté par
+ * COMPTANT / CRÉDIT). Le chèque n'est plus encaissé au comptoir : il ne
+ * s'imprime donc plus.
+ */
+const MODES_COCHES: ModePaiement[] = ['ESPECES', 'MOBILE_MONEY'];
+
+/**
+ * Les mêmes cases pour la **réédition d'une vente au chèque**, d'avant son
+ * retrait. Sans elles, sa facture ressortirait avec aucune case cochée — une
+ * pièce qui ne dit plus comment elle a été réglée. L'ordre reste celui du
+ * modèle de la maison : espèces, chèque, mobile money.
+ */
+const MODES_COCHES_AVEC_CHEQUE: ModePaiement[] = ['ESPECES', 'CHEQUE', 'MOBILE_MONEY'];
 
 /** Une case à cocher imprimée, déjà cochée quand la vente le dit. */
 function Case({ coche, libelle }: { coche: boolean; libelle: string }) {
@@ -209,7 +221,7 @@ export function CorpsFacture({ numero, numeroCourt, date, vendeur, client, ligne
           <span>Conditions<br />de règlement :</span>
         </span>
         <span className="facture-reglement-cases">
-          {MODES_COCHES.map((m) => <Case key={m} coche={modePaiement === m} libelle={LIBELLES_MODE_PAIEMENT[m]} />)}
+          {(modePaiement === 'CHEQUE' ? MODES_COCHES_AVEC_CHEQUE : MODES_COCHES).map((m) => <Case key={m} coche={modePaiement === m} libelle={LIBELLES_MODE_PAIEMENT[m]} />)}
           <span className="facture-reglement-nature">
             <Case coche={recap.comptant} libelle="COMPTANT" />
             <Case coche={!recap.comptant} libelle="CRÉDIT" />

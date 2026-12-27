@@ -24,8 +24,30 @@ export const TYPES_MOUVEMENT_STOCK = [
 ] as const;
 export type TypeMouvementStock = (typeof TYPES_MOUVEMENT_STOCK)[number];
 
-export const MODES_PAIEMENT = ['ESPECES', 'CHEQUE', 'MOBILE_MONEY', 'CREDIT'] as const;
-export type ModePaiement = (typeof MODES_PAIEMENT)[number];
+/**
+ * Modes proposés à l'encaissement **aujourd'hui**, au comptoir comme à la
+ * correction d'un ticket. C'est cette liste que les écrans déroulent et que
+ * `paiementSchema` accepte.
+ *
+ * Le **chèque n'y est plus** : la quincaillerie ne l'encaisse pas au comptoir.
+ * Ce qui ne se règle pas comptant part au **compte du client** (`CREDIT`), et
+ * s'y solde ensuite par un règlement — où le chèque, lui, reste offert.
+ */
+export const MODES_PAIEMENT = ['ESPECES', 'MOBILE_MONEY', 'CREDIT'] as const;
+export type ModePaiementPropose = (typeof MODES_PAIEMENT)[number];
+
+/**
+ * Modes qu'une vente **peut porter**, le chèque d'avant son retrait compris.
+ *
+ * Une vente enregistrée au temps du chèque le porte toujours : c'est elle qui
+ * décide, pas la liste du jour. Le type s'appuie donc sur celle-ci, et non sur
+ * les modes proposés — sans quoi `LIBELLES_MODE_PAIEMENT` perdrait son entrée
+ * et le journal des ventes afficherait un blanc à la place du mode. C'est aussi
+ * cette liste que reflète la contrainte `CHECK` de `ventes.mode_paiement`, qui
+ * ne bouge pas : un ticket d'hier doit rester valide pour le serveur.
+ */
+export const MODES_PAIEMENT_CONNUS = [...MODES_PAIEMENT, 'CHEQUE'] as const;
+export type ModePaiement = (typeof MODES_PAIEMENT_CONNUS)[number];
 
 export const STATUTS_VENTE = ['EN_ATTENTE', 'VALIDEE', 'ANNULEE'] as const;
 

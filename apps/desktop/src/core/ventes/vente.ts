@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MODES_PAIEMENT, type LigneVenteRow, type ModePaiement, type StatutVente, type VenteRow } from '@quinca/shared-types';
+import { MODES_PAIEMENT, type LigneVenteRow, type ModePaiement, type ModePaiementPropose, type StatutVente, type VenteRow } from '@quinca/shared-types';
 import { peutVendreACredit, type Client } from '../clients';
 import { arrondirFcfa } from '../commun/prix';
 import { genererNumeroPiece } from '../commun/numerotation';
@@ -11,6 +11,19 @@ export const LIBELLES_MODE_PAIEMENT: Record<ModePaiement, string> = {
   CHEQUE: 'Chèque',
   CREDIT: 'Crédit client',
 };
+
+/**
+ * Le mode à présenter pour corriger un ticket.
+ *
+ * Une vente enregistrée avant le retrait du chèque en porte un qui ne se
+ * propose plus. La corriger demande donc de dire comment elle est réellement
+ * réglée : l'écran part des espèces plutôt que d'un mode qu'il ne sait plus
+ * offrir — et plutôt que de le garder en douce, ce qui réécrirait le ticket
+ * sous un mode que l'application refuse désormais.
+ */
+export function modeProposable(mode: string | null | undefined): ModePaiementPropose {
+  return (MODES_PAIEMENT as readonly string[]).includes(mode ?? '') ? (mode as ModePaiementPropose) : 'ESPECES';
+}
 
 export const LIBELLES_STATUT_VENTE: Record<StatutVente, string> = {
   EN_ATTENTE: 'En attente',
@@ -76,9 +89,13 @@ export interface PosteVente {
  * Applique les règles de caisse et prépare les montants de la vente.
  *
  * - Espèces : le montant remis doit couvrir le total, la monnaie est rendue.
- * - Chèque / mobile money : montant perçu ≤ total ; le reste devient une créance
+ * - Mobile money : montant perçu ≤ total ; le reste devient une créance
  *   (client en compte obligatoire).
  * - Crédit : rien n'est perçu ; la créance doit rester dans le plafond du client.
+ *
+ * Un mode qui ne s'encaisse plus est refusé ici, et pas seulement caché à
+ * l'écran : une vente s'enregistre aussi par un appel direct au dépôt, et le
+ * chèque retiré du comptoir ne doit revenir par aucun chemin.
  */
 export function preparerVente(vente: VenteAEnregistrer, poste: PosteVente, date: Date = new Date()): VentePreparee {
   if (vente.lignes.length === 0) throw new VenteInvalideError('Le ticket est vide');
@@ -88,6 +105,11 @@ export function preparerVente(vente: VenteAEnregistrer, poste: PosteVente, date:
   if (totaux.total_ttc <= 0) throw new VenteInvalideError('Le total de la vente doit être positif');
 
   const { mode_paiement } = vente.paiement;
+  if (!(MODES_PAIEMENT as readonly string[]).includes(mode_paiement)) {
+    throw new VenteInvalideError(
+      `« ${LIBELLES_MODE_PAIEMENT[mode_paiement] ?? mode_paiement} » ne s'encaisse pas au comptoir. Portez la vente au compte du client (Crédit) : elle s'y soldera par un règlement.`,
+    );
+  }
   let montantPercu = arrondirFcfa(vente.paiement.montant_percu);
   let monnaie = 0;
 

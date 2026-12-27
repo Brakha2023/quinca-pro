@@ -1,5 +1,5 @@
 import type { Transaction } from '@powersync/web';
-import type { ArticleRow, CaisseRow, CommandeFournisseurRow, FournisseurRow, LigneCommandeFournisseurRow } from '@quinca/shared-types';
+import type { ArticleRow, CommandeFournisseurRow, FournisseurRow, LigneCommandeFournisseurRow } from '@quinca/shared-types';
 import { TYPES_EN_CAISSE } from '../../../core/clients';
 import { genererCodeTiers } from '../../../core/commun/numerotation';
 import { numeroPiece } from '../../desktop/identitePoste';
@@ -409,15 +409,22 @@ export class FournisseursRepository extends BaseRepository {
         const paye = (c.montant_paye ?? 0) + form.montant;
         await this.patch(tx, 'commandes_fournisseurs', commandeId, { montant_paye: paye, reste_a_payer: Math.max((c.total_ttc ?? 0) - paye, 0) });
       }
-      await tx.execute(
-        `INSERT INTO mouvements_tresorerie (id, type, categorie, montant, description, reference, caisse_id, utilisateur_id, filiale_id, date_operation, created_at)
-         VALUES (?, 'DEPENSE', 'REGLEMENT_FOURNISSEUR', ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [this.nouvelId(), form.montant, `Règlement fournisseur ${f.raison_sociale ?? ''}`.trim(), numero, form.caisse_id, ctx.utilisateurId, ctx.filialeId, now, now],
-      );
-      if (TYPES_EN_CAISSE.has(form.type_reglement)) {
-        const caisse = await tx.get<CaisseRow>('SELECT * FROM caisses WHERE id = ?', [form.caisse_id]);
-        await this.patch(tx, 'caisses', form.caisse_id, { solde_actuel: (caisse.solde_actuel ?? 0) - form.montant });
-      }
+      /*
+       * `sansProjection` hors espèces et mobile money : **écart connu, à
+       * trancher**. Le serveur bouge le solde pour toute ligne portant un
+       * `caisse_id` — voir le cartouche de `journaliserCaisse`.
+       */
+      await this.journaliserCaisse(tx, {
+        caisseId: form.caisse_id,
+        sens: 'DEPENSE',
+        categorie: 'REGLEMENT_FOURNISSEUR',
+        montant: form.montant,
+        description: `Règlement fournisseur ${f.raison_sociale ?? ''}`.trim(),
+        reference: numero,
+        utilisateurId: ctx.utilisateurId,
+        filialeId: ctx.filialeId,
+        sansProjection: !TYPES_EN_CAISSE.has(form.type_reglement),
+      });
       return numero;
     });
   }
