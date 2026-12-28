@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { BanknotesIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
 import { LIBELLES_TYPE_REGLEMENT, disponibiliteCredit, statutCredit, type StatutCredit } from '../../../core/clients';
 import Modal from '../../components/ui/Modal';
-import { formaterFcfa, formaterDate } from '../../hooks/useFormatage';
+import { formaterFcfa, formaterDate, formaterSolde, tonSolde } from '../../hooks/useFormatage';
 import ClientFormModal from './ClientFormModal';
 import ReglementModal from './ReglementModal';
 import { LIBELLES_STATUT_VENTE } from '../../../core/ventes';
@@ -52,10 +52,10 @@ export default function ClientDetailsModal({ filialeId, clientId, onClose }: { f
       >
         <div className="space-y-6">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            <Kpi label="Solde d'ouverture" value={formaterFcfa(client.solde_initial)} />
+            <Kpi label="Solde d'ouverture" value={formaterSolde(client.solde_initial, 'client')} />
             <Kpi label="Cumul factures" value={formaterFcfa(client.cumul_factures)} />
             <Kpi label="Cumul règlements" value={formaterFcfa(client.cumul_reglements)} tone="text-green-700" />
-            <Kpi label="Créance actuelle" value={formaterFcfa(client.solde_actuel)} tone={client.solde_actuel > 0 ? 'text-red-600' : 'text-green-700'} />
+            <Kpi label="Solde actuel" value={formaterSolde(client.solde_actuel, 'client')} tone={tonSolde(client.solde_actuel)} />
             <Kpi label="Crédit disponible" value={formaterFcfa(disponibiliteCredit(client))} tone="text-blue-700" />
           </div>
           <div className="flex items-center gap-3 text-sm">

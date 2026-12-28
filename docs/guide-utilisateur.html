@@ -174,7 +174,7 @@
     Gestion commerciale multi-filiales
   </div>
   <div class="pied">
-    Version 1.4.0 — 23 novembre 2026<br />
+    Version 1.4.0 — édition du 28 décembre 2026<br />
     Ce guide suit l'application écran par écran. Gardez-le à portée du poste.
   </div>
 </section>
@@ -184,9 +184,9 @@
 <div class="sommaire">
 <ol>
   <li><div><span class="titre-chap">Installer et démarrer</span><br /><span class="desc">Installation sur Windows, première connexion, mot de passe.</span></div></li>
-  <li><div><span class="titre-chap">Comprendre l'application</span><br /><span class="desc">Le travail hors ligne, la synchronisation, le verrouillage du poste.</span></div></li>
+  <li><div><span class="titre-chap">Comprendre l'application</span><br /><span class="desc">Le travail hors ligne, la synchronisation, le verrouillage du poste, les rares gestes qui demandent le réseau.</span></div></li>
   <li><div><span class="titre-chap">Se repérer</span><br /><span class="desc">Le menu, le périmètre, les boutons que l'on retrouve partout, et la lecture des longues listes.</span></div></li>
-  <li><div><span class="titre-chap">Paramètres — rôles et utilisateurs</span><br /><span class="desc">Créer un rôle, cocher ses droits, l'affecter à quelqu'un.</span></div></li>
+  <li><div><span class="titre-chap">Paramètres — établissements, rôles et comptes</span><br /><span class="desc">Ouvrir, modifier ou fermer un établissement, créer un rôle et un compte, régler la numérotation.</span></div></li>
   <li><div><span class="titre-chap">Le point de vente</span><br /><span class="desc">Encaisser, la remise en francs, les brouillons, le ticket et la facture.</span></div></li>
   <li><div><span class="titre-chap">Ventes et catalogue</span><br /><span class="desc">Relire une vente, la corriger, rouvrir un ticket validé, tenir les articles, les prix et le poids.</span></div></li>
   <li><div><span class="titre-chap">Le stock</span><br /><span class="desc">Alertes, stock dormant, entrées, sorties, transferts, inventaire, production, et l'historique de chacun.</span></div></li>
@@ -204,8 +204,29 @@
 </div>
 
 <div class="alerte">
-  <span class="titre">Ce qui est nouveau depuis l'installeur 0.4.0</span>
-  <p>Si vous connaissez déjà l'application, voici ce qui a changé — et où c'est expliqué :</p>
+  <span class="titre">Ce qui change dans cette édition</span>
+  <p>Ce guide a été repris le 28 décembre 2026. Voici ce qui a changé depuis l'édition du
+  23 novembre — et où c'est expliqué :</p>
+  <ul>
+    <li>Le <strong>superadministrateur ouvre, modifie, ferme et rouvre les établissements</strong> — maison mère ou filiale — dans <span class="chemin-ui">Paramètres → Établissements</span> (§ 4.2 et 4.3).</li>
+    <li>Il <strong>crée les comptes</strong> du personnel dans l'application, bouton <em>Nouveau compte</em> (§ 4.5). Un <strong>rôle</strong> peut désormais être <strong>propre à un établissement</strong> (§ 4.4).</li>
+    <li>Les <strong>préfixes</strong> réglés dans <span class="chemin-ui">Paramètres → Numérotation</span> s'appliquent enfin aux pièces, pour vingt-deux natures de pièce (§ 4.7).</li>
+    <li>Les <strong>permissions sont tenues bouton par bouton</strong> : remise, prix, caisses, règlements, livraisons, annulation d'une vente. Le rôle livré <em>Caissier</em> ne saisit plus de remise (§ 3.1 et 5.2).</li>
+    <li>Le <strong>chèque</strong> n'est plus proposé au comptoir : ce qui ne se règle pas comptant part au compte du client, où le chèque reste accepté (§ 5.5).</li>
+    <li>Un <strong>compte désactivé</strong> ne peut plus rien faire, même auprès du serveur. Si c'est lui qui tenait la session du poste, le badge le dit et les écritures attendent sans se perdre (§ 2.2).</li>
+    <li>Les quelques <strong>gestes qui demandent le réseau</strong> sont réunis en un tableau (§ 2.6).</li>
+    <li>Au point de vente, <span class="touche">F8</span> enregistre une <strong>vente en espèces</strong> au compte juste et <strong>imprime les factures</strong> d'elle-même (§ 5.4).</li>
+    <li>Une <strong>quantité ramenée à zéro garde la ligne</strong> au ticket : seule la corbeille retire un article (§ 5.1).</li>
+    <li>Le <strong>dépôt de vente</strong> se change d'un clic sur son nom, en haut du point de vente, sans toucher à la caisse (§ 5.1). Les réglages du poste — caisse, dépôt, impression — ne se perdent plus d'un démarrage à l'autre.</li>
+    <li>L'écran de vente <strong>n'affiche plus les articles</strong> : ils entrent par leur code ou à la douchette, ou se choisissent dans la <strong>fenêtre des articles</strong>, <span class="touche">F2</span> (§ 5.1).</li>
+    <li>Le <strong>logo</strong> s'imprime sur le <strong>ticket 80 mm</strong>, et ne manque plus sur une facture choisie après la vente, sortie par <span class="touche">F8</span> ou réimprimée (§ 5.6).</li>
+    <li>Les <strong>soldes des clients et des fournisseurs</strong> ne portent plus de signe : ils s'écrivent avec leur sens en toutes lettres — « 150 000 F dû », « 25 000 F avoir », « 425 000 F à payer ». La fiche fournisseur demande le <strong>sens du solde d'ouverture</strong>, comme la fiche client (§ 8 et 9).</li>
+  </ul>
+</div>
+
+<div class="note">
+  <span class="titre">Déjà nouveau en 1.4.0, depuis l'installeur 0.4.0</span>
+  <p>Pour qui passe directement de la 0.4.0 :</p>
   <ul>
     <li><strong>L'argent d'une vente entre en caisse à la validation de journée</strong>, pas à l'encaissement (§ 6.1.4). Un ticket déjà validé se <strong>remet en attente</strong> pour être corrigé (§ 6.1.5).</li>
     <li>Une <strong>dépense s'engage puis s'approuve</strong>, dans la nouvelle entrée de menu <span class="chemin-ui">Dépense</span> : c'est l'approbation qui sort l'argent (§ 10.7).</li>
@@ -225,7 +246,7 @@ connexion. Cette opération ne se fait qu'une fois par poste.</p>
 <div class="pasapas">
   <div class="etiquette">Pas à pas</div>
   <ol>
-    <li>Copiez le fichier <code>QuincaPro_0.4.0_x64-setup.exe</code> sur le PC (clé USB ou réseau interne).</li>
+    <li>Copiez le fichier <code>QuincaPro_1.4.0_x64-setup.exe</code> sur le PC (clé USB ou réseau interne). Le numéro dans le nom du fichier est celui de la version.</li>
     <li>Double-cliquez dessus. Windows affiche <em>« Windows a protégé votre ordinateur »</em> : c'est normal, l'application n'est pas signée auprès de Microsoft. Cliquez <em>Informations complémentaires</em>, puis <em>Exécuter quand même</em>.</li>
     <li>Laissez l'installation se faire. Sur un Windows ancien, l'installeur télécharge au passage le composant WebView2 : une connexion Internet est nécessaire <strong>cette fois-là seulement</strong>.</li>
     <li>QuincaPro apparaît dans le menu Démarrer. Lancez-le.</li>
@@ -240,8 +261,9 @@ connexion. Cette opération ne se fait qu'une fois par poste.</p>
 </div>
 
 <h3>1.2 — La toute première connexion</h3>
-<p>L'application est livrée avec un compte d'administration. Il sert à créer les autres comptes,
-puis on ne s'en sert plus au quotidien.</p>
+<p>L'application est livrée avec un compte d'administration, le <strong>superadministrateur</strong>.
+Lui seul ouvre les établissements et crée les comptes du personnel ; on ne s'en sert pas pour le
+travail quotidien.</p>
 
 <table>
   <tr><th>Identifiant</th><th>Mot de passe livré</th></tr>
@@ -260,14 +282,15 @@ puis on ne s'en sert plus au quotidien.</p>
   <ol>
     <li>Saisissez l'adresse et le mot de passe ci-dessus, puis <em>Se connecter</em>.</li>
     <li>La fenêtre de changement de mot de passe s'ouvre aussitôt. Choisissez un mot de passe solide et notez-le hors de l'application.</li>
-    <li>Le menu complet apparaît. Allez dans <span class="chemin-ui">Paramètres → Utilisateurs</span> pour créer les comptes du personnel (voir le chapitre 4).</li>
+    <li>Le menu complet apparaît. Vérifiez dans <span class="chemin-ui">Paramètres → Établissements</span> que la maison mère et les filiales sont là, ouvrez celles qui manquent, puis créez les comptes du personnel dans <span class="chemin-ui">Paramètres → Utilisateurs</span> (voir le chapitre 4).</li>
     <li>Posez le <strong>code d'annulation</strong> de chaque filiale : <span class="chemin-ui">Paramètres → Sécurité</span>. Tant qu'il n'y en a pas, aucune vente ne peut être annulée (voir 6.1.3).</li>
   </ol>
 </div>
 
 <h3>1.3 — Les connexions suivantes</h3>
-<p>Chaque employé a son propre compte. L'adresse et le mot de passe lui sont remis par le gérant
-ou par la direction. Une fois qu'un compte s'est connecté <strong>au moins une fois en ligne</strong>
+<p>Chaque employé a son propre compte. L'adresse et un <strong>mot de passe provisoire</strong> lui
+sont remis de vive voix ou sur papier ; à sa première connexion, l'application lui fait choisir le
+sien. Une fois qu'un compte s'est connecté <strong>au moins une fois en ligne</strong>
 sur un poste, il pourra s'y reconnecter plus tard même sans réseau.</p>
 
 <!-- ============ 2. COMPRENDRE ============ -->
@@ -293,10 +316,20 @@ exactement comme avant : on vend, on encaisse, on entre du stock, on pointe les 
 <table>
   <tr><th>Ce qui s'affiche</th><th>Ce que cela veut dire</th><th>Que faire</th></tr>
   <tr><td><strong>Synchronisé il y a N min</strong></td><td>Tout est à jour des deux côtés.</td><td>Rien.</td></tr>
+  <tr><td><strong>Envoi…</strong> ou <strong>Réception…</strong></td><td>Le réseau est là, l'échange est en cours.</td><td>Patienter, cela se fait seul.</td></tr>
   <tr><td><strong>Hors ligne</strong></td><td>Pas de réseau. Les écritures attendent sur le poste.</td><td>Continuer à travailler.</td></tr>
-  <tr><td><strong>N opération(s) en attente</strong></td><td>Le réseau est là, l'envoi est en cours.</td><td>Patienter, cela se vide seul.</td></tr>
-  <tr><td><strong>Écriture mise de côté</strong></td><td>Le serveur a refusé une écriture et en donne la raison.</td><td>Un responsable décide : réessayer ou abandonner.</td></tr>
+  <tr><td><strong>N écriture(s) mise(s) de côté</strong></td><td>Le serveur a refusé une écriture pour de bon, et en donne la raison. Le reste de la synchronisation continue.</td><td>Cliquer le badge : un responsable lit le motif, puis réessaie ou abandonne.</td></tr>
+  <tr><td><strong>Compte désactivé · N en attente</strong></td><td>Le compte qui tient la session du poste a été désactivé : le serveur refuse ses envois. Rien n'est perdu, les écritures attendent sur le poste.</td><td>Verrouiller le poste, puis se reconnecter <strong>en ligne</strong> avec un compte actif : tout part alors.</td></tr>
+  <tr><td><strong>Envoi bloqué · N en attente</strong></td><td>Le réseau est là, mais le serveur refuse les envois — souvent une mise à jour du serveur qui n'a pas encore été faite.</td><td>Prévenir l'administrateur. Les écritures restent sur le poste.</td></tr>
 </table>
+
+<div class="note">
+  <span class="titre">« Le compte qui tient la session »</span>
+  <p>Sur un poste partagé, chaque écriture porte le nom de qui l'a faite, mais elle part au serveur
+  sous la session du <strong>dernier compte connecté en ligne</strong> sur ce poste. Si ce compte est
+  désactivé entre-temps, plus rien ne part, jusqu'à ce qu'un compte actif se reconnecte en ligne.
+  Les ventes restent attribuées à qui les a faites.</p>
+</div>
 
 <h3>2.3 — Verrouiller le poste au lieu de se déconnecter</h3>
 <p>Le bouton en bas du menu <strong>verrouille</strong> le poste : le mot de passe sera redemandé
@@ -319,6 +352,24 @@ relais de caisse ne dépend donc pas d'Internet.</p>
 toutes les pièces <strong>non soldées</strong> : une créance impayée, une commande ouverte, une
 livraison à faire, un transfert en transit restent présents quel que soit leur âge. Les écrans
 d'historique le rappellent.</p>
+
+<h3>2.6 — Les quelques gestes qui demandent le réseau</h3>
+<p>Tout le travail courant se fait sur le poste et part ensuite : vendre, encaisser, entrer du stock,
+régler un client, approuver une dépense, pointer, payer. Une poignée de gestes, eux, ne se font que
+<strong>connecté</strong>, parce que seul le serveur sait y répondre :</p>
+<table>
+  <caption>Ce qui ne se fait pas hors ligne</caption>
+  <tr><th>Geste</th><th>Pourquoi il faut le réseau</th></tr>
+  <tr><td>La <strong>première connexion</strong> d'un compte, et le <strong>changement de mot de passe</strong></td><td>C'est le serveur qui garde les mots de passe.</td></tr>
+  <tr><td><strong>Créer un compte</strong></td><td>Le compte de connexion naît sur le serveur.</td></tr>
+  <tr><td><strong>Ouvrir, modifier, fermer ou rouvrir un établissement</strong></td><td>Son code doit être unique dans toute la maison, et un établissement naît d'un seul geste avec son dépôt et sa caisse.</td></tr>
+  <tr><td><strong>Supprimer</strong> un article, un client ou un fournisseur</td><td>Le poste ne garde que douze mois : seul le serveur peut prouver qu'une fiche n'a jamais servi (voir 6.2 et 8.1).</td></tr>
+  <tr><td>Lire le <strong>journal d'audit</strong></td><td>Il reste sur le serveur (voir 14.2).</td></tr>
+</table>
+<p>Hors ligne, ces gestes ne mettent rien en attente : l'écran répond tout de suite
+« Serveur injoignable », et l'on recommence une fois connecté. Un compte ou un établissement créé
+apparaît dans sa liste à la synchronisation suivante ; le bouton <em>Synchroniser maintenant</em>,
+en haut des Paramètres, la relance.</p>
 
 <!-- ============ 3. SE REPÉRER ============ -->
 <h2><span class="num">3.</span>Se repérer</h2>
@@ -343,6 +394,16 @@ un caissier n'a ni Employés ni Paramètres, et c'est normal.</p>
 <p>Les entrées <strong>Stock</strong>, <strong>Clients</strong>, <strong>Fournisseurs</strong>,
 <strong>Trésorerie</strong>, <strong>Employés</strong>, <strong>Historiques</strong> et
 <strong>Paramètres</strong> se déplient en sous-écrans. C'est là que se trouve le détail du travail.</p>
+
+<p>Les <strong>sous-écrans</strong> suivent la même règle : un rôle qui consulte le stock sans pouvoir
+saisir d'inventaire ne voit pas <em>Inventaire</em>, et un rôle sans le droit de payer les salaires
+ne voit ni <em>Paie / salaire</em> ni <em>Paiement de salaire</em>. Un écran atteint par un autre
+chemin — un raccourci du tableau de bord, par exemple — se refuse avec la phrase
+<strong>« Cet écran ne vous est pas ouvert »</strong> et nomme la permission qu'il demande.</p>
+<p>Dans un écran ouvert, les <strong>boutons qui engagent</strong> suivent aussi le rôle :
+<em>Règlement</em> d'un compte client ou fournisseur, <em>Nouvelle caisse</em>, le suivi d'une
+livraison, l'annulation d'une vente, la saisie de la remise ou des prix. Sans la permission, le
+bouton n'apparaît pas, ou le champ s'affiche sans se laisser saisir. Consulter reste possible.</p>
 
 <h3>3.2 — Le périmètre</h3>
 <p>Tout en haut du menu, le sélecteur de périmètre indique sur quelle filiale vous travaillez.</p>
@@ -403,26 +464,117 @@ les dernières centaines de lignes. Quand une liste s'arrête sur cette limite, 
 invite à resserrer les filtres (une période plus courte, un dépôt) pour voir le reste.</p>
 
 <!-- ============ 4. PARAMÈTRES ============ -->
-<h2><span class="num">4.</span>Paramètres — rôles et utilisateurs</h2>
-<p class="chapeau">C'est ici que l'on décide qui a le droit de quoi. Deux onglets :
-<strong>Rôles &amp; permissions</strong> définit les droits, <strong>Utilisateurs</strong> dit qui
-porte quel rôle.</p>
+<h2><span class="num">4.</span>Paramètres — établissements, rôles et comptes</h2>
+<p class="chapeau">C'est ici que la maison s'organise : quels établissements elle compte, qui a le
+droit de quoi, et qui se connecte où. Trois sections, dans l'ordre où l'on s'en sert : on ouvre un
+établissement, on y définit des rôles, on y crée des comptes.</p>
+
+<table>
+  <caption>Les neuf sections de Paramètres</caption>
+  <tr><th>Section</th><th>Ce qu'elle règle</th></tr>
+  <tr><td class="chemin">Entreprise &amp; filiales</td><td>L'identité imprimée sur chaque pièce : raison sociale, coordonnées, logos.</td></tr>
+  <tr><td class="chemin">Fiscalité &amp; TVA</td><td>Assujettissement, taux par défaut, saisie des prix, devise, mentions légales.</td></tr>
+  <tr><td class="chemin">Documents &amp; impressions</td><td>Le format et l'allure de chaque pièce : facture, reçu, bon, journal.</td></tr>
+  <tr><td class="chemin">Numérotation</td><td>Le préfixe de chaque nature de pièce, et le code du poste (voir 4.7).</td></tr>
+  <tr><td class="chemin">Sécurité</td><td>Le code du gérant qui autorise l'annulation d'une vente (voir 6.1.3).</td></tr>
+  <tr><td class="chemin">Établissements</td><td>La maison mère et ses filiales (voir 4.2 et 4.3).</td></tr>
+  <tr><td class="chemin">Rôles &amp; permissions</td><td>Qui a le droit de quoi (voir 4.4).</td></tr>
+  <tr><td class="chemin">Utilisateurs</td><td>Qui se connecte, avec quel rôle, dans quel établissement (voir 4.5 et 4.6).</td></tr>
+  <tr><td class="chemin">Préférences du poste</td><td>Ce qui appartient à cette machine-ci, et ne se synchronise pas.</td></tr>
+</table>
+<p>Les cinq premières sections décrivent <strong>une filiale</strong> : un compte de direction choisit
+celle qu'il règle dans la liste en haut à droite de l'écran. Les modifier demande la permission
+<em>Modifier l'identité et les papiers de l'entreprise</em> ; sans elle, on les lit.</p>
 
 <h3>4.1 — Le principe en une phrase</h3>
-<p>Un <strong>rôle</strong> est un paquet de droits auquel on donne un nom (« Chef de rayon »,
-« Contrôleur de gestion »). On l'affecte à un compte, et ce compte ne voit plus que ce que son rôle
+<p>Un <strong>établissement</strong> est un lieu où l'on vend et où l'on stocke : la maison mère ou une
+filiale. Un <strong>rôle</strong> est un paquet de droits auquel on donne un nom (« Chef de rayon »,
+« Contrôleur de gestion »). Un <strong>compte</strong> est rattaché à un établissement et porte un
+rôle : son poste ne reçoit que les données de cet établissement, et il n'y voit que ce que son rôle
 ouvre. Cinq rôles sont déjà livrés ; vous pouvez en créer autant que vous voulez.</p>
 
-<h3>4.2 — Créer un rôle sur mesure</h3>
+<div class="note">
+  <span class="titre">Qui fait quoi dans Paramètres</span>
+  <p>Tout compte qui ouvre les Paramètres <strong>lit</strong> la liste des établissements, des rôles et
+  des comptes.</p>
+  <p><strong>Créer un compte</strong> et <strong>ouvrir, modifier, fermer ou rouvrir un
+  établissement</strong> sont réservés au <strong>superadministrateur</strong>, quel que soit le rôle
+  des autres. Donner un rôle à un compte, le désactiver ou le réactiver demande la permission
+  <em>Affecter les rôles et activer les comptes</em> : le directeur général l'a. Définir les rôles
+  demande <em>Définir les rôles et leurs permissions</em>, que seul le superadministrateur a
+  d'origine.</p>
+</div>
+
+<h3>4.2 — Ouvrir un établissement</h3>
+<p>La maison mère et les filiales de départ sont livrées avec l'application. Pour en ouvrir une
+nouvelle, le superadministrateur passe par <span class="chemin-ui">Paramètres → Établissements</span>.</p>
+<div class="pasapas">
+  <div class="etiquette">Pas à pas — il faut le réseau</div>
+  <ol>
+    <li>Cliquez <em>Nouvel établissement</em>.</li>
+    <li>Choisissez le <strong>type</strong> : <em>Filiale</em>, un point de vente avec son stock et ses caisses, ou <em>Maison mère</em>, le siège, qui vend et stocke comme une filiale et passe en tête des listes.</li>
+    <li>Donnez son <strong>nom</strong> : « Filiale Yamoussoukro ». Le <strong>code</strong> se propose d'après le nom : 2 à 6 lettres ou chiffres, sans espace ni accent. Corrigez-le s'il le faut, car <strong>il ne changera plus</strong>.</li>
+    <li>Renseignez, si vous les avez, la ville, le téléphone, le responsable et l'adresse.</li>
+    <li><em>Créer l'établissement</em>. Le serveur l'ouvre d'un seul geste avec un <strong>dépôt principal</strong> (<code>DEP-01</code>) et une <strong>caisse principale</strong> (<code>C01</code>) : de quoi vendre dès la première connexion.</li>
+    <li>Il apparaît dans la liste à la synchronisation suivante. Complétez alors son identité imprimée dans <span class="chemin-ui">Entreprise &amp; filiales</span>, posez son code d'annulation dans <span class="chemin-ui">Sécurité</span>, et créez ses comptes (4.5).</li>
+  </ol>
+</div>
+<p>Ses <strong>articles</strong> ne viennent pas avec lui : chargez son catalogue par <em>Importer
+Excel</em> (voir 6.2), ou saisissez-les. Les comptes de direction le reçoivent dans leur périmètre.</p>
+<div class="note">
+  <span class="titre">Pourquoi le code ne change plus</span>
+  <p>Le code de l'établissement entre dans celui de ses rôles propres (voir 4.4) : le changer après
+  coup désaccorderait les deux. L'application refuse un code ou un nom déjà pris, et le dit avant
+  l'envoi.</p>
+</div>
+
+<h3>4.3 — Modifier, fermer, rouvrir un établissement</h3>
+<p>Dans la liste, chaque ligne porte deux icônes, visibles du seul superadministrateur :</p>
+<ul>
+  <li><strong>Modifier</strong> (le crayon) change le nom, le type et les coordonnées, mais pas le code. Ce qui s'imprime en tête des pièces suit, sauf ce qui a été réglé à part dans <span class="chemin-ui">Entreprise &amp; filiales</span>.</li>
+  <li><strong>Fermer l'établissement</strong> (le cadenas) le retire du travail sans rien effacer.</li>
+</ul>
+<p>Fermé, un établissement sort des listes de choix et du périmètre des directeurs, et ses ventes,
+son stock et ses caisses quittent les postes. Tout reste sur le serveur, et revient s'il rouvre. La
+fenêtre de fermeture montre d'abord ce qui l'empêche, puis ce qui y reste :</p>
+<table>
+  <caption>Ce que dit la fenêtre de fermeture</caption>
+  <tr><th>Ce qui s'affiche</th><th>Ce qu'il faut faire</th></tr>
+  <tr><td><strong>Des comptes actifs y travaillent encore</strong> (ils sont nommés)</td><td>Rattachez-les à un autre établissement ou désactivez-les (4.6). La fermeture reste impossible d'ici là.</td></tr>
+  <tr><td><strong>Des transferts sont en route</strong>, de stock ou d'espèces, depuis ou vers lui</td><td>Réceptionnez-les ou annulez-les d'abord (7.6 et 10.5).</td></tr>
+  <tr><td><strong>C'est le dernier établissement ouvert</strong></td><td>Il ne se ferme pas.</td></tr>
+  <tr><td><strong>Il y reste</strong> du stock, de l'argent en caisse, des créances ou des dettes (chiffrés)</td><td>Ce n'est pas un refus : la fermeture reste possible, mais ces montants ne se verront plus sur aucun poste. Transférez le stock et versez la caisse avant, si c'est ce que vous voulez.</td></tr>
+</table>
+<p>Quand plus rien ne s'y oppose, la fermeture se confirme en <strong>tapant le code</strong> de
+l'établissement. Elle demande le réseau, comme l'ouverture.</p>
+<p>Un établissement fermé passe dans la liste du bas, <strong>Établissements fermés</strong>.
+<em>Rouvrir</em> le remet dans les listes, et ses données redescendent sur les postes des
+directeurs. Ses comptes désactivés <strong>le restent</strong> : réactivez dans
+<span class="chemin-ui">Utilisateurs</span> ceux qui y reprennent le travail.</p>
+
+<h3>4.4 — Créer un rôle sur mesure</h3>
 <div class="pasapas">
   <div class="etiquette">Pas à pas</div>
   <ol>
     <li>Allez dans <span class="chemin-ui">Paramètres → Rôles &amp; permissions</span>.</li>
     <li>Cliquez <em>Nouveau rôle</em>. Donnez-lui un nom en clair : « Chef de rayon ». Le code technique (<code>role_chef_de_rayon</code>) se remplit tout seul.</li>
-    <li>Choisissez la <strong>portée des données</strong> : <em>Gérant de filiale</em>, <em>Caissier</em>, <em>Magasinier</em> (une seule filiale) ou <em>Directeur</em> (toutes les filiales). C'est ce qui décide des données que le poste recevra.</li>
-    <li>Cochez les permissions, module par module. Chaque ligne dit en clair ce qu'elle ouvre.</li>
-    <li>Enregistrez. Le rôle est disponible immédiatement pour l'affectation.</li>
+    <li>Choisissez la <strong>portée des données</strong> : <em>Sa filiale — encadrement</em>, <em>Sa filiale — comptoir</em> ou <em>Sa filiale — magasin</em> pour un seul établissement, <em>Toutes les filiales</em> pour la vue consolidée de la direction. C'est ce qui décide des données que le poste recevra.</li>
+    <li>Choisissez l'<strong>établissement</strong> : <em>Toute la maison</em>, ou un seul établissement (voir l'encadré ci-dessous). Enregistrez.</li>
+    <li>Cliquez le rôle dans la liste : ses permissions s'affichent, module par module, et chaque ligne dit en clair ce qu'elle ouvre. Cochez, décochez, puis <em>Enregistrer</em>.</li>
+    <li>Le rôle est aussitôt proposé à l'affectation.</li>
   </ol>
+</div>
+
+<div class="note">
+  <span class="titre">Un rôle pour toute la maison, ou pour un seul établissement</span>
+  <p>Un rôle de <strong>toute la maison</strong> se donne à n'importe quel compte. Un rôle
+  <strong>propre à un établissement</strong> n'est proposé qu'aux comptes de celui-ci, et le serveur
+  refuse de le donner ailleurs. Son code porte celui de l'établissement
+  (<code>role_bke_chef_de_comptoir</code>) : deux filiales peuvent donc avoir chacune leur
+  « Chef de comptoir », avec des droits différents.</p>
+  <p>Un rôle qui voit <em>toutes les filiales</em> n'appartient à aucune, et les cinq rôles livrés
+  servent dans toute la maison. Un rôle ne se rattache pas à un établissement tant que des comptes
+  d'ailleurs le portent : donnez-leur d'abord un autre rôle.</p>
 </div>
 
 <div class="note">
@@ -432,24 +584,74 @@ ouvre. Cinq rôles sont déjà livrés ; vous pouvez en créer autant que vous v
   avoir la portée d'un gérant sans avoir le droit d'annuler une vente.</p>
 </div>
 
-<h3>4.3 — Affecter un rôle à quelqu'un</h3>
+<h3>4.5 — Créer un compte</h3>
+<p>Réservé au superadministrateur : <span class="chemin-ui">Paramètres → Utilisateurs</span>, bouton
+<em>Nouveau compte</em>. Les autres comptes ne voient pas ce bouton.</p>
 <div class="pasapas">
-  <div class="etiquette">Pas à pas</div>
+  <div class="etiquette">Pas à pas — il faut le réseau</div>
   <ol>
-    <li>Allez dans <span class="chemin-ui">Paramètres → Utilisateurs</span>.</li>
-    <li>Cliquez sur la personne concernée.</li>
-    <li>Choisissez son rôle dans la liste, et sa filiale si le rôle en demande une.</li>
-    <li>Enregistrez. Au prochain démarrage de son poste, son menu suit son nouveau rôle.</li>
+    <li>Le prénom, le <strong>nom</strong>, puis l'<strong>adresse e-mail</strong> : c'est son identifiant de connexion.</li>
+    <li>Un <strong>mot de passe provisoire</strong> : au moins 8 caractères, mêlant lettres et chiffres. <em>Proposer</em> en tire un. Il s'affiche en clair, pour être transmis.</li>
+    <li>L'<strong>établissement</strong> d'abord : la maison mère, une filiale, ou <em>Aucun — direction générale, toutes les filiales</em> pour un compte de direction.</li>
+    <li>Le <strong>rôle</strong> ensuite. La liste ne propose que ceux qui conviennent à l'établissement choisi : les rôles de toute la maison et ceux qui lui sont propres, ou, pour la direction, ceux qui voient toutes les filiales.</li>
+    <li><em>Créer le compte</em>. Il apparaît dans la liste à la synchronisation suivante.</li>
+    <li>Remettez l'adresse et le mot de passe provisoire à la personne, <strong>de vive voix ou sur papier</strong>. À sa première connexion, en ligne, l'application lui fera choisir le sien.</li>
   </ol>
 </div>
+<div class="note">
+  <span class="titre">Mettre en place un directeur, la maison mère et les filiales</span>
+  <p>Dans l'ordre : ouvrez les établissements qui manquent (4.2) ; créez le compte du directeur avec
+  l'établissement <em>Aucun — direction générale, toutes les filiales</em> et le rôle
+  <em>Directeur général</em> ; puis, établissement par établissement, le gérant, les caissiers et
+  les magasiniers, chacun rattaché au sien. Le directeur voit alors toutes les filiales, et choisit
+  dans son sélecteur de périmètre celle qu'il regarde, ou <strong>Groupe (consolidé)</strong>.</p>
+</div>
 
-<h3>4.4 — Les garde-fous</h3>
+<h3>4.6 — Changer le rôle d'un compte, le désactiver</h3>
+<p>Dans <span class="chemin-ui">Paramètres → Utilisateurs</span>, chaque ligne porte ses gestes à
+droite. Ils demandent la permission <em>Affecter les rôles et activer les comptes</em>.</p>
+<table>
+  <tr><th>Geste</th><th>Ce qu'il fait</th></tr>
+  <tr><td class="chemin">Rôle</td><td>Change l'<strong>établissement</strong> et le <strong>rôle</strong> du compte, dans cet ordre : l'établissement décide de ce que son poste reçoit, le rôle de ce qu'il peut y faire. Changer d'établissement retire un rôle qui n'y aurait plus cours.</td></tr>
+  <tr><td class="chemin">La clé</td><td><strong>Exige un nouveau mot de passe</strong> à la prochaine connexion. L'ancien reste valable jusque-là.</td></tr>
+  <tr><td class="chemin">Le cadenas</td><td><strong>Désactive</strong> ou réactive le compte. Désactivé, il ne peut plus ouvrir l'application, en ligne comme hors ligne, et le serveur refuse tout ce qu'il enverrait. Son historique et ses pièces restent intacts.</td></tr>
+</table>
+<p>À la synchronisation suivante de son poste, le menu du compte suit son nouveau rôle. Le bouton
+<em>Mon mot de passe</em>, en haut de la liste, change le vôtre ; il demande le réseau.</p>
+
+<h3>4.7 — La numérotation des pièces</h3>
+<p><span class="chemin-ui">Paramètres → Numérotation</span> règle le <strong>préfixe</strong> de chaque
+nature de pièce : <code>VNT</code> pour une vente, <code>ENT</code> pour une entrée en stock,
+<code>REG</code> pour un règlement client… Vingt-deux natures se règlent, chacune avec une ligne qui
+dit ce qu'elle désigne. Le reste du numéro (le code du poste, la date, le compteur) ne se règle pas :
+voir 5.8.</p>
+<ul>
+  <li>Un préfixe enregistré s'applique aux <strong>pièces créées ensuite</strong>, sur chaque poste de la filiale dès que le réglage y est arrivé, même hors ligne. Les pièces déjà émises gardent le leur.</li>
+  <li>Changer un préfixe ouvre une <strong>série neuve</strong> : <code>FCT-AN8-000001</code> quand <code>VNT-AN8-000075</code> s'arrête. Revenir à l'ancien reprend sa série où elle en était.</li>
+  <li>Pour une vente, le préfixe ne porte que le numéro <strong>court</strong> : le long commence par le code de la caisse.</li>
+  <li>Chaque filiale règle les siens. Les modifier demande la permission <em>Modifier l'identité et les papiers de l'entreprise</em>.</li>
+</ul>
+<div class="note">
+  <span class="titre">Un réglage qui ne servait à rien jusqu'ici</span>
+  <p>Avant cette édition, l'écran enregistrait les préfixes sans que les pièces les portent. C'est
+  corrigé : ce que vous réglez est ce qui s'imprime.</p>
+  <p>Deux paires de pièces partagent leur préfixe d'origine : <code>TRF</code> (le transfert entre
+  dépôts et le transfert de fonds entre filiales) et <code>DEP</code> (la dépense de guichet et la
+  dépense approuvée). Donnez un autre préfixe à l'une des deux si cela gêne.</p>
+</div>
+
+<h3>4.8 — Les garde-fous</h3>
 <ul>
   <li>Les <strong>cinq rôles livrés</strong> ne se suppriment pas et leur code ne se change pas ; leurs permissions, si.</li>
-  <li>Un rôle <strong>porté par au moins un compte</strong> ne peut pas être supprimé. Désaffectez d'abord.</li>
-  <li>Il doit toujours rester <strong>au moins un superadministrateur actif</strong> : l'application refuse l'opération qui vous enfermerait dehors.</li>
-  <li>Seul le superadministrateur peut <strong>définir les rôles</strong>. Le directeur général affecte, mais ne redéfinit pas les droits.</li>
+  <li>Un rôle <strong>porté par au moins un compte</strong> ne peut pas être supprimé : désaffectez d'abord. Un rôle <strong>désactivé</strong> n'est plus proposé, mais ceux qui le portent le gardent.</li>
+  <li>Il doit toujours rester <strong>au moins un superadministrateur actif</strong> : l'application refuse l'opération qui vous enfermerait dehors. Le rôle superadministrateur ne se désactive pas.</li>
+  <li>Le <strong>rôle superadministrateur</strong> ne se donne et ne se retire que par un superadministrateur, et seul un superadministrateur touche au compte d'un autre : le directeur général ne voit aucun geste sur ces lignes.</li>
+  <li>On ne désactive pas <strong>son propre compte</strong>.</li>
 </ul>
+<p>Ces règles sont tenues par le <strong>serveur</strong>, pas seulement par l'écran. Une modification
+qu'il refuse après coup, partie hors ligne par exemple, n'est pas perdue : elle est
+<strong>mise de côté</strong> avec son motif (voir 2.2), et le reste de la synchronisation continue,
+ventes comprises.</p>
 
 <div class="alerte">
   <span class="titre">Si l'écran des rôles est vide</span>
@@ -460,25 +662,61 @@ ouvre. Cinq rôles sont déjà livrés ; vous pouvez en créer autant que vous v
 
 <!-- ============ 5. POINT DE VENTE ============ -->
 <h2><span class="num">5.</span>Le point de vente</h2>
-<p class="chapeau">L'écran le plus utilisé de la maison. Le catalogue à gauche, le ticket en cours
-à droite. Tout se fait au clavier si on le souhaite.</p>
+<p class="chapeau">L'écran le plus utilisé de la maison. Le ticket en cours au centre ; le client,
+les totaux et le règlement à droite ; les articles s'ouvrent dans leur fenêtre. Tout se fait au
+clavier si on le souhaite.</p>
 
 <h3>5.1 — Encaisser une vente</h3>
 <div class="pasapas">
   <div class="etiquette">Pas à pas</div>
   <ol>
-    <li>Ouvrez <span class="chemin-ui">Point de Vente</span>. Le dépôt de vente et la caisse sont rappelés en haut.</li>
-    <li>Appuyez sur <span class="touche">F2</span> pour aller dans la recherche. Tapez le code ou le nom de l'article, ou passez la douchette sur le code-barres.</li>
-    <li><span class="touche">Entrée</span> ajoute l'article si le code est exact, ou si la recherche ne donne qu'un seul résultat. Sinon, cliquez la carte voulue.</li>
-    <li>Ajustez les quantités dans le ticket.</li>
-    <li>Accordez une remise si besoin : elle se saisit <strong>en francs</strong>, dans la case
-      <em>Remise sur la vente</em>, et porte sur le ticket entier.</li>
+    <li>Ouvrez <span class="chemin-ui">Point de Vente</span>. La caisse et le dépôt de vente sont rappelés en haut ; un clic sur le nom du dépôt en change (voir la note ci-dessous).</li>
+    <li>Passez la douchette sur le code-barres, ou tapez le code de l'article dans le champ <em>Code article</em>, en haut du ticket, puis <span class="touche">Entrée</span> : l'article va au ticket. Ce champ a la main dès qu'aucune fenêtre n'est ouverte.</li>
+    <li>Pour chercher un article par son nom, appuyez sur <span class="touche">F2</span> ou cliquez <em>Articles</em> : la fenêtre des articles s'ouvre (voir la note ci-dessous). Un code qui désigne plusieurs articles l'ouvre de lui-même, la recherche déjà posée.</li>
+    <li>Ajustez les quantités dans le ticket — « 1,5 » pour un article vendu au poids. Pour retirer un article, cliquez sa <strong>corbeille</strong> : une quantité ramenée à zéro garde la ligne (voir la note ci-dessous).</li>
+    <li>Accordez une remise si besoin, et si votre rôle le permet (voir 5.2) : elle se saisit
+      <strong>en francs</strong>, dans la case <em>Remise sur la vente</em>, et porte sur le ticket
+      entier.</li>
     <li>Rattachez un client si la vente est à crédit ou s'il faut une facture nominative.</li>
-    <li>Appuyez sur <span class="touche">F11</span> pour encaisser. Choisissez le mode de règlement, saisissez le montant reçu : le rendu de monnaie s'affiche.</li>
+    <li>Appuyez sur <span class="touche">F11</span> pour encaisser. Choisissez le mode de règlement, saisissez le montant reçu : le rendu de monnaie s'affiche. Le client paie en espèces, sans monnaie à rendre, et veut sa facture ? <span class="touche">F8</span> fait tout d'un coup (voir 5.4).</li>
     <li>Choisissez ce qu'il faut imprimer — <strong>facture ×2 + bon de livraison</strong>,
       <strong>facture ×2</strong>, ou <strong>ticket 80 mm</strong> (voir 5.6) —, puis
       <span class="touche">F10</span> pour la vente suivante.</li>
   </ol>
+</div>
+
+<div class="note">
+  <span class="titre">La fenêtre des articles</span>
+  <p>Elle montre les articles du <strong>dépôt de vente</strong>, avec leur stock et leur prix : tapez une
+  partie du code ou du nom, ou choisissez une <strong>famille</strong>. Les flèches
+  <span class="touche">↑</span> <span class="touche">↓</span> déplacent la surbrillance ;
+  <span class="touche">Entrée</span> ou un clic ajoute l'article au ticket.</p>
+  <p>La fenêtre <strong>reste ouverte</strong> pour l'article suivant : chaque ligne dit combien le ticket
+  en porte déjà, et le bas de la fenêtre rappelle le dernier ajout et le total.
+  <span class="touche">Échap</span> revient au ticket. Inutile de la fermer pour conclure :
+  <span class="touche">F8</span>, <span class="touche">F9</span> et <span class="touche">F11</span> y
+  marchent aussi.</p>
+</div>
+
+<div class="note">
+  <span class="titre">Une ligne à zéro reste au ticket</span>
+  <p>Effacer une quantité pour en taper une autre, ou descendre d'un cran de trop avec le
+  <strong>−</strong>, ne retire plus l'article : la ligne reste, encadrée de rouge. Tapez sa quantité, ou
+  retirez-la avec sa <strong>corbeille</strong> — c'est le seul geste qui retire un article.</p>
+  <p>Tant qu'une ligne est à zéro, le ticket ne s'encaisse pas et ne se met pas de côté :
+  <em>Encaisser</em>, <em>Espèces</em> et <em>Brouillon</em> restent grisés, et les touches
+  <span class="touche">F8</span>, <span class="touche">F9</span> et <span class="touche">F11</span>
+  le disent.</p>
+</div>
+
+<div class="note">
+  <span class="titre">Vendre depuis un autre dépôt</span>
+  <p>Le client demande ce qui est au magasin d'à côté : cliquez le <strong>nom du dépôt</strong>, en haut
+  de l'écran, et choisissez-en un autre dans la petite fenêtre. La fenêtre des articles montre alors
+  le stock de ce dépôt, et le ticket en cours en sortira. La <strong>caisse ne change pas</strong> : l'argent
+  reste compté au même endroit. Le poste garde ce dépôt jusqu'à ce qu'on en choisisse un autre.</p>
+  <p>Changer de caisse ou de format d'impression se fait toujours dans
+  <span class="chemin-ui">Point de Vente → Réglages du poste</span>.</p>
 </div>
 
 <div class="note">
@@ -497,6 +735,15 @@ n'a rien à ventiler à la main. Le total tombe immédiatement du montant accord
 une vente. Un client en compte ayant un <strong>taux négocié</strong> voit sa remise proposée
 d'office, convertie en francs et recalculée à chaque article ajouté — jusqu'à ce que vous écriviez
 votre propre montant, qui tient alors.</p>
+<div class="note">
+  <span class="titre">Accorder une remise est un droit</span>
+  <p>La case <em>Remise sur la vente</em> ne se saisit qu'avec la permission <em>Accorder une
+  remise</em>. Sans elle, le montant reste <strong>affiché</strong> mais ne se tape pas, et la remise
+  négociée d'un client en compte s'applique quand même : c'est un accord inscrit à sa fiche, pas un
+  geste de caissier.</p>
+  <p>Le rôle livré <em>Caissier</em> n'a pas cette permission d'origine. Le superadministrateur la lui
+  donne dans <span class="chemin-ui">Rôles &amp; permissions</span> si la maison le veut (voir 4.4).</p>
+</div>
 
 <h3>5.3 — Mettre une vente de côté</h3>
 <p>Un client part chercher sa carte, un autre attend derrière : <span class="touche">F9</span> ou le
@@ -519,20 +766,41 @@ sait à qui l'on prend le ticket. Repris ou jeté, il disparaît pour tout le mo
 <h3>5.4 — Les raccourcis</h3>
 <table>
   <tr><th>Touche</th><th>Effet</th></tr>
-  <tr><td><span class="touche">F2</span></td><td>Aller dans la recherche d'article (et sélectionner ce qui s'y trouve).</td></tr>
+  <tr><td><span class="touche">F2</span></td><td>Ouvrir la fenêtre des articles. Fenêtre ouverte : revenir à sa recherche, texte sélectionné.</td></tr>
+  <tr><td><span class="touche">F8</span></td><td>Vente en espèces, d'un geste — enregistrée au compte juste, factures imprimées aussitôt. Aussi le bouton <em>Espèces (F8)</em>, à côté d'<em>Encaisser</em>.</td></tr>
   <tr><td><span class="touche">F9</span></td><td>Mettre le ticket en brouillon — il est gardé pour plus tard.</td></tr>
   <tr><td><span class="touche">F10</span></td><td>Nouvelle vente — vide le ticket en cours.</td></tr>
   <tr><td><span class="touche">F11</span></td><td>Encaisser — ouvre la fenêtre de règlement.</td></tr>
 </table>
+<div class="note">
+  <span class="titre">F8, la vente en espèces d'un geste</span>
+  <p>Pour la vente la plus courante : le client paie en espèces, le compte juste, et repart avec sa
+  facture. <span class="touche">F8</span> enregistre la vente en <em>Espèces</em>, montant reçu égal au
+  total, puis envoie à l'imprimante la <strong>facture ×2</strong> — et le <strong>bon de
+  livraison</strong> avec, si une livraison a été ajoutée au ticket. Il imprime des factures même sur un
+  poste réglé sur le ticket 80 mm : c'est fait pour la vente qui veut sa facture.</p>
+  <p>La fenêtre <em>Vente enregistrée</em> reste ensuite à l'écran, avec ses boutons pour réimprimer ou
+  sortir un autre papier. Si le client donne plus que le total, prenez <span class="touche">F11</span> :
+  F8 n'affiche pas de rendu de monnaie. Et si la vente est refusée — stock insuffisant, par exemple —,
+  rien ne s'imprime : la fenêtre de règlement s'ouvre, montant déjà posé, comme après
+  <span class="touche">F11</span>.</p>
+</div>
 
 <h3>5.5 — Les modes de règlement</h3>
 <table>
   <tr><th>Mode</th><th>Effet sur la caisse et le compte client</th></tr>
-  <tr><td class="chemin">Espèces</td><td>Entre en caisse immédiatement.</td></tr>
-  <tr><td class="chemin">Mobile Money</td><td>Entre en caisse, mode de paiement distingué dans le journal.</td></tr>
-  <tr><td class="chemin">Virement</td><td>Entre en caisse, mode de paiement distingué dans le journal.</td></tr>
-  <tr><td class="chemin">Crédit</td><td>N'entre pas en caisse : la somme devient une <strong>créance</strong> sur le client. Un client doit donc être rattaché.</td></tr>
+  <tr><td class="chemin">Espèces</td><td>Entre en caisse à la validation de journée (voir 6.1.4).</td></tr>
+  <tr><td class="chemin">Mobile money</td><td>Comme les espèces ; le mode de paiement est distingué dans le journal.</td></tr>
+  <tr><td class="chemin">Crédit client</td><td>N'entre pas en caisse : la somme devient une <strong>créance</strong> sur le client. Un client doit donc être rattaché.</td></tr>
 </table>
+<div class="note">
+  <span class="titre">Le chèque ne se prend plus au comptoir</span>
+  <p>Ce qui ne se règle pas comptant part au <strong>compte du client</strong>, en <em>Crédit
+  client</em>, et s'y solde ensuite par un règlement, où le chèque et le virement restent acceptés
+  (voir 8.2).</p>
+  <p>Les ventes enregistrées au chèque avant ce changement le gardent : elles se relisent et se
+  réimpriment telles quelles, la case <em>Chèque</em> cochée sur leur facture.</p>
+</div>
 
 <h3>5.6 — Ce qu'on imprime à la fin de la vente</h3>
 <p>Une fois la vente enregistrée, l'écran demande ce qui doit sortir de l'imprimante. Trois choix,
@@ -557,6 +825,18 @@ le ticket propose le ticket, un poste réglé sur l'A4 propose la facture. Et qu
 part pas avec le client.</p>
 
 <div class="note">
+  <span class="titre">Le logo sur chaque papier</span>
+  <p>Factures, bons et ticket portent le logo chargé dans
+  <span class="chemin-ui">Paramètres → Entreprise &amp; filiales</span>. Le <strong>ticket 80 mm</strong>
+  prend le <strong>logo noir et blanc</strong> s'il a été chargé — la thermique n'imprime pas la
+  couleur —, sinon le logo d'en-tête ou le principal. Une pièce dont la case <em>Logo en en-tête</em>
+  est décochée, dans <span class="chemin-ui">Paramètres → Documents &amp; impressions</span>, sort sans
+  logo.</p>
+  <p>L'impression attend que la feuille ait son en-tête et son logo avant d'ouvrir la boîte de
+  Windows : il peut s'écouler une fraction de seconde entre le clic et la boîte.</p>
+</div>
+
+<div class="note">
   <span class="titre">Pourquoi deux exemplaires et non « 2 copies » dans la boîte d'impression</span>
   <p>L'application envoie réellement deux feuilles, chacune nommée. Vous n'avez donc rien à régler
   dans la fenêtre de l'imprimante, et les deux exemplaires ne se confondent pas.</p>
@@ -575,7 +855,7 @@ vous pouvez passer outre — le stock devient alors négatif et la régularisati
 droit (<em>Vendre malgré un stock insuffisant</em>) s'accorde rôle par rôle.</p>
 
 <h3>5.8 — Le code du poste, et les deux numéros d'une pièce</h3>
-<p><span class="chemin-ui">Point de Vente → Changer</span> affiche le <strong>code du poste</strong>,
+<p><span class="chemin-ui">Point de Vente → Réglages du poste</span> affiche le <strong>code du poste</strong>,
 tiré une fois par machine. Il entre dans les numéros de pièces et garantit que deux caisses ne
 tirent jamais le même numéro. Collez-le sur l'unité centrale : il sert au dépannage.</p>
 <p>Chaque pièce porte <strong>deux numéros</strong>, et c'est voulu :</p>
@@ -611,7 +891,7 @@ en attente de validation, et ventes annulées — hors totaux. Sous son montant,
   <li><strong>Ouvrir un ticket</strong> montre son détail et permet de le rééditer.</li>
   <li><strong>Valider</strong> les ventes en attente, si votre rôle l'autorise : c'est ce geste, et lui seul, qui verse l'argent en caisse (voir 6.1.4).</li>
   <li><strong>Corriger</strong> un ticket <em>en attente</em> : quantités, articles, remise, client, règlement (voir 6.1.2).</li>
-  <li><strong>Annuler</strong> une vente en attente : la marchandise revient en stock et la créance se défait. La caisse, elle, ne bouge pas — le ticket n'y avait encore rien versé (voir 6.1.4). Le <strong>code du gérant</strong> est demandé (voir 6.1.3).</li>
+  <li><strong>Annuler</strong> une vente en attente : la marchandise revient en stock et la créance se défait. La caisse, elle, ne bouge pas — le ticket n'y avait encore rien versé (voir 6.1.4). Le <strong>code du gérant</strong> est demandé (voir 6.1.3), et il faut la permission <em>Annuler une vente validée</em>, distincte de celle de valider.</li>
   <li><strong>Remettre en attente</strong> un ticket déjà validé, quand l'erreur se voit après coup (voir 6.1.5).</li>
   <li><em>Imprimer / PDF</em> sort le journal des ventes A4, avec emplacement de visa.</li>
 </ul>
@@ -640,6 +920,9 @@ règlement.</p>
 <p>Les mêmes règles qu'au comptoir s'appliquent : montant remis insuffisant, plafond de crédit,
 stock disponible. Une vente <strong>validée</strong> ne se corrige pas directement : son argent est
 entré dans la journée de caisse. Il faut d'abord la <em>remettre en attente</em> — voir 6.1.5.</p>
+<p>Un ticket enregistré au <strong>chèque</strong>, avant son retrait du comptoir, se corrige en
+espèces, en mobile money ou en crédit client : l'écran part des espèces, choisissez le mode
+réel.</p>
 
 <h4>6.1.3 — Le code du gérant, pour annuler</h4>
 <p>Annuler une vente est le geste le plus lourd du comptoir. L'application demande donc un
@@ -674,9 +957,9 @@ cochez les tickets, puis <em>Valider</em> — après avoir compté le tiroir.</p
   <p>La validation n'est pas une formalité : c'est elle qui rapproche le tiroir-caisse de
   l'application. Une journée laissée non validée garde son argent nulle part dans les comptes, et
   le lendemain plus personne ne sait quel billet appartient à quelle journée.</p>
-  <p>Le mode de règlement ne change rien à cette règle : chèque, carte et virement entrent en
-  caisse comme les espèces, puisqu'ils sont rattachés à une caisse. Seul le <strong>crédit</strong>
-  ne verse rien — il n'y a pas d'argent à verser, il y a une créance.</p>
+  <p>Le mode de règlement ne change rien à cette règle : le mobile money entre en caisse comme les
+  espèces, puisqu'il est rattaché à une caisse. Seul le <strong>crédit</strong> ne verse rien — il
+  n'y a pas d'argent à verser, il y a une créance.</p>
 </div>
 
 <h4>6.1.5 — Remettre un ticket validé en attente</h4>
@@ -705,7 +988,8 @@ exactement comme avant la validation.</p>
 famille, prix de vente, seuils de stock.</p>
 <ul>
   <li><strong>Détail</strong> d'un article : stock par dépôt, activité commerciale, et <em>Imprimer la fiche</em>.</li>
-  <li><strong>Modifier les prix</strong> est un droit à part : les prix peuvent s'afficher sans pouvoir se changer.</li>
+  <li><strong>Modifier les prix de vente</strong> est un droit à part : sans lui, la fiche article montre le prix de vente et le prix VIP sans les laisser changer.</li>
+  <li>L'onglet <strong>Dépôts</strong> du catalogue demande la permission <em>Gérer les dépôts</em> ; sans elle, il n'apparaît pas.</li>
   <li><strong>Poids unitaire (tonne)</strong> : un champ facultatif de la fiche, qui fait apparaître le tonnage sur les bons d'entrée et de commande — voir l'encadré ci-dessous.</li>
   <li><strong>Importer Excel</strong> charge un export de l'ancien logiciel. Le nombre d'articles importés est annoncé, et chaque ligne rejetée est expliquée.</li>
   <li><strong>Désactiver</strong> retire l'article du comptoir et des écrans de saisie sans rien effacer de ce qu'il a vendu. C'est le geste courant, celui d'un article qu'on ne vend plus.</li>
@@ -966,6 +1250,16 @@ compte d'un fournisseur.</p>
   <tr><td class="chemin">Relance clients</td><td>Qui doit quoi, depuis combien de temps, et comment le relancer.</td></tr>
 </table>
 
+<div class="note">
+  <span class="titre">Lire le solde d'un client</span>
+  <p>Le solde s'écrit sans signe, suivi de son sens. <strong>Dû</strong>, en rouge : le client doit
+  cette somme à la maison, c'est une créance. <strong>Avoir</strong>, en bleu : il a payé d'avance,
+  et cet acompte se consomme sur ses prochaines ventes. Un compte à <strong>0 F</strong> est soldé.</p>
+  <p>Le solde d'ouverture se saisit de la même façon sur la fiche : un <em>Montant</em>, puis son
+  <em>Sens</em> — <em>Montant dû (créance)</em> ou <em>Avance versée (avoir)</em>. Seul le fichier
+  d'import Excel garde un signe : le négatif y marque l'avance (§ 8.4).</p>
+</div>
+
 <h3>8.1 — Mettre en sommeil ou supprimer une fiche</h3>
 <p>Deux gestes qui n'ont pas le même sens, dans la colonne <em>Actions</em> du répertoire :</p>
 <ul>
@@ -991,7 +1285,7 @@ compte d'un fournisseur.</p>
   <div class="etiquette">Pas à pas</div>
   <ol>
     <li><span class="chemin-ui">Clients → Compte client</span>, puis choisissez le client.</li>
-    <li>Cliquez <em>Encaisser un règlement</em>. Saisissez le montant et le mode.</li>
+    <li>Cliquez <em>Règlement</em> ; le bouton n'apparaît qu'avec la permission <em>Encaisser un règlement client</em>. Saisissez le montant et le mode : espèces, chèque, virement ou mobile money.</li>
     <li>Validez : la créance baisse, la caisse monte, et le <strong>reçu</strong> s'imprime avec le montant en toutes lettres.</li>
   </ol>
 </div>
@@ -1053,6 +1347,14 @@ un CSV, <strong>soldes d'ouverture compris</strong>.</p>
   <tr><td class="chemin">Relance fournisseur</td><td>Les commandes en retard et le courrier de relance.</td></tr>
 </table>
 
+<div class="note">
+  <span class="titre">Lire le solde d'un fournisseur</span>
+  <p>Comme chez les clients, le solde s'écrit sans signe, suivi de son sens. <strong>À payer</strong>,
+  en rouge : la maison doit cette somme au fournisseur. <strong>Avoir</strong>, en bleu : une avance
+  déjà versée chez lui, en notre faveur. Sur la fiche, le solde d'ouverture se saisit en
+  <em>Montant</em> et <em>Sens</em> — <em>Montant dû (à payer)</em> ou <em>Avance versée (avoir)</em>.</p>
+</div>
+
 <p>Le répertoire des fournisseurs porte les mêmes deux gestes que celui des clients —
 <strong>Désactiver</strong> et <strong>Supprimer</strong> — avec la même règle : une fiche qui a
 servi ne s'efface pas, et un compte qui porte de l'argent non plus (voir 8.1).</p>
@@ -1066,7 +1368,7 @@ servi ne s'efface pas, et un compte qui porte de l'argent non plus (voir 8.1).</
     <li>Portez la <strong>remise globale en francs</strong> si elle a été négociée, et la TVA s'il y a lieu. Validez : le bon s'imprime en A4.</li>
     <li>À l'arrivée de la marchandise, revenez sur le bon et <strong>réceptionnez</strong> — totalement ou partiellement.</li>
     <li>La réception fait entrer le stock et produit la <strong>facture d'achat</strong>, rééditable depuis la fiche du fournisseur ou depuis le bon.</li>
-    <li>Le règlement se saisit dans <span class="chemin-ui">Compte fournisseur</span> et sort la caisse.</li>
+    <li>Le règlement se saisit dans <span class="chemin-ui">Compte fournisseur</span>, bouton <em>Règlement</em> (permission <em>Payer un fournisseur</em>), et sort la caisse.</li>
   </ol>
 </div>
 
@@ -1090,11 +1392,12 @@ exactement comme l'import des clients — consignes avant le choix du fichier, m
 téléchargeable, aucune fiche existante écrasée, tout en une seule fois. Reportez-vous au § 8.4
 pour le détail.</p>
 <div class="alerte">
-  <span class="titre">Le solde se lit à l'envers de celui des clients</span>
-  <p>C'est le piège de cet écran. Un solde d'ouverture <strong>positif</strong> est ce que
+  <span class="titre">Dans le fichier, le signe se lit à l'envers de celui des clients</span>
+  <p>C'est le piège de cet import. Un solde d'ouverture <strong>positif</strong> est ce que
   <strong>la maison doit</strong> au fournisseur ; un solde <strong>négatif</strong> est une avance
   déjà versée chez lui. Chez les clients, le positif est ce qu'ils nous doivent — le signe ne veut
-  pas dire la même chose des deux côtés du grand livre.</p>
+  pas dire la même chose des deux côtés du grand livre. Une fois la fiche reprise, la question ne
+  se pose plus : l'écran écrit « à payer » ou « avoir ».</p>
 </div>
 <p>Les entêtes du compte fournisseur sont reconnus en plus de ceux des clients
 (« Dette », « À payer »), ainsi que l'<strong>interlocuteur</strong>, la <strong>banque</strong> et
@@ -1122,6 +1425,9 @@ deux écrans se renvoient l'un à l'autre, pour qu'on sache lequel ouvrir.</p>
 <p>Une ligne par caisse, le total en bas. Les filtres : recherche, caisses actives / fermées /
 mouvementées / à solde négatif, et période. <em>Imprimer / PDF</em> sort l'état A4 du périmètre
 retenu ; le journal d'une caisse s'exporte aussi en classeur.</p>
+<p>Ouvrir, renommer ou fermer une caisse (<em>Nouvelle caisse</em>, et le crayon de chaque ligne)
+demande la permission <em>Gérer les caisses</em>. La liste et ses impressions restent ouvertes à qui
+consulte la trésorerie.</p>
 <div class="note">
   <span class="titre">Deux colonnes qui ne disent pas la même chose</span>
   <p>Sur une période passée, le <strong>solde du jour</strong> et le <strong>solde de clôture</strong>
@@ -1280,6 +1586,9 @@ caisse, mais déjà promis.</p>
 <p><span class="chemin-ui">Livraisons</span> suit les bons de livraison à faire : ce qui est vendu
 mais pas encore sorti de la cour. Le nombre de bons en attente figure parmi les huit chiffres du
 tableau de bord — c'est un engagement pris envers un client.</p>
+<p>Faire avancer un bon (le mettre en route, le marquer livré, l'annuler, corriger son chauffeur)
+demande la permission <em>Préparer et suivre les livraisons</em>. Sans elle, le tableau se lit sans
+se modifier.</p>
 
 <h3>11.2 — Employés</h3>
 <table>
@@ -1517,9 +1826,10 @@ pour être rééditée.</p>
 </div>
 
 <h3>14.2 — Audit</h3>
-<p><span class="chemin-ui">Audit</span> retrace qui a fait quoi, et quand. C'est le
-<strong>seul écran de l'application qui exige le réseau</strong> : le journal reste sur le serveur
-et ne descend pas sur les postes. Sans connexion, l'écran le dit clairement.</p>
+<p><span class="chemin-ui">Audit</span> retrace qui a fait quoi, et quand. C'est le seul écran de
+<strong>consultation</strong> qui exige le réseau : le journal reste sur le serveur et ne descend pas
+sur les postes. Sans connexion, l'écran le dit clairement. Les autres gestes qui demandent le réseau
+sont réunis au § 2.6.</p>
 
 <!-- ============ 15. IMPRIMER & EXPORTER ============ -->
 <h2><span class="num">15.</span>Imprimer et exporter</h2>
@@ -1587,12 +1897,24 @@ compris. Windows demande où enregistrer le fichier — ce n'est pas un téléch
     <td>Le serveur l'a refusée et affiche la raison en clair. Un responsable l'ouvre et décide : réessayer, ou abandonner. Elle n'est jamais perdue en silence.</td>
   </tr>
   <tr>
+    <td><strong>Le badge dit « Compte désactivé · N en attente »</strong></td>
+    <td>Le compte qui tenait la session du poste a été désactivé. Verrouillez le poste, puis reconnectez-vous en ligne avec un compte actif : les écritures en attente partent alors. Rien n'est perdu — voir 2.2.</td>
+  </tr>
+  <tr>
+    <td><strong>Le logo ne sort pas sur le papier</strong></td>
+    <td>Vérifiez qu'un logo est chargé dans <span class="chemin-ui">Paramètres → Entreprise &amp; filiales</span>, et que la case <em>Logo en en-tête</em> de la pièce est cochée dans <em>Documents &amp; impressions</em>. Pour le ticket 80 mm, chargez de préférence le <em>logo noir et blanc</em> — voir 5.6.</td>
+  </tr>
+  <tr>
+    <td><strong>« Encaisser » est grisé, ou le point de vente dit « Une ligne est à zéro »</strong></td>
+    <td>Une ligne du ticket est restée à zéro : elle est encadrée de rouge. Tapez sa quantité, ou retirez l'article avec sa corbeille — voir 5.1.</td>
+  </tr>
+  <tr>
     <td><strong>La caisse refuse de s'ouvrir</strong></td>
     <td>L'heure du PC a plus de 15 minutes d'écart avec le serveur. Faites régler la date et l'heure de Windows, puis reconnectez-vous.</td>
   </tr>
   <tr>
-    <td><strong>Un menu a disparu</strong></td>
-    <td>Votre rôle ne l'ouvre pas. Demandez l'ajout de la permission correspondante à l'administrateur — le chapitre 4 explique où.</td>
+    <td><strong>Un menu ou un bouton a disparu, ou un écran dit « Cet écran ne vous est pas ouvert »</strong></td>
+    <td>Votre rôle ne l'ouvre pas. L'écran nomme la permission qu'il demande : demandez-la au superadministrateur, qui définit les rôles — le chapitre 4 explique où.</td>
   </tr>
   <tr>
     <td><strong>Un bandeau orange parle des rôles</strong></td>
@@ -1650,6 +1972,30 @@ compris. Windows demande où enregistrer le fichier — ce n'est pas un téléch
     <td><strong>L'import n'a rien repris du tout</strong></td>
     <td>Tout passe en une seule écriture : une ligne qui échoue annule l'ensemble. Le message liste les lignes écartées avec leur raison — corrigez le fichier et relancez, rien ne sera doublé (§ 8.4).</td>
   </tr>
+  <tr>
+    <td><strong>La remise ne se saisit pas au comptoir</strong></td>
+    <td>Votre rôle n'a pas la permission <em>Accorder une remise</em>. La remise négociée du client s'applique quand même — voir 5.2.</td>
+  </tr>
+  <tr>
+    <td><strong>Le client veut payer par chèque</strong></td>
+    <td>Encaissez la vente en <em>Crédit client</em>, puis passez son chèque en règlement sur son compte — voir 5.5 et 8.2.</td>
+  </tr>
+  <tr>
+    <td><strong>Les boutons <em>Nouveau compte</em> ou <em>Nouvel établissement</em> n'apparaissent pas</strong></td>
+    <td>Ils sont réservés au superadministrateur — voir 4.2 et 4.5.</td>
+  </tr>
+  <tr>
+    <td><strong>« Serveur injoignable » en créant un compte ou un établissement</strong></td>
+    <td>Ces gestes se font sur le serveur et n'attendent pas dans la file d'envoi. Recommencez une fois connecté — voir 2.6.</td>
+  </tr>
+  <tr>
+    <td><strong>Un compte ou un établissement créé n'apparaît pas dans la liste</strong></td>
+    <td>Il arrive à la synchronisation suivante ; <em>Synchroniser maintenant</em>, en haut des Paramètres, la relance. S'il n'arrive toujours pas, prévenez l'administrateur : le serveur n'est peut-être pas à jour.</td>
+  </tr>
+  <tr>
+    <td><strong>Un établissement refuse de se fermer</strong></td>
+    <td>La fenêtre dit pourquoi : un compte actif y travaille encore, un transfert est en route, ou c'est le dernier ouvert — voir 4.3.</td>
+  </tr>
 </table>
 
 <!-- ============ 17. ANNEXES ============ -->
@@ -1658,10 +2004,10 @@ compris. Windows demande où enregistrer le fichier — ce n'est pas un téléch
 <h3>17.1 — Les cinq rôles livrés</h3>
 <table>
   <tr><th>Rôle</th><th>Portée</th><th>Ce qu'il ouvre</th></tr>
-  <tr><td class="chemin">Superadministrateur</td><td>Toutes filiales</td><td>Tout, y compris la définition des rôles. Compte d'administration, pas de travail quotidien.</td></tr>
-  <tr><td class="chemin">Directeur général</td><td>Toutes filiales</td><td>Tout, <strong>sauf</strong> définir les rôles. Il affecte, il ne redéfinit pas les droits.</td></tr>
+  <tr><td class="chemin">Superadministrateur</td><td>Toutes filiales</td><td>Tout, y compris la définition des rôles. Seul à créer les comptes et les établissements. Compte d'administration, pas de travail quotidien.</td></tr>
+  <tr><td class="chemin">Directeur général</td><td>Toutes filiales</td><td>Tout, <strong>sauf</strong> définir les rôles et créer comptes ou établissements. Il affecte les rôles et désactive les comptes, sauf ceux des superadministrateurs.</td></tr>
   <tr><td class="chemin">Gérant de filiale</td><td>Sa filiale</td><td>Toute l'exploitation de sa filiale, sans les paramètres.</td></tr>
-  <tr><td class="chemin">Caissier</td><td>Sa filiale</td><td>Encaisser, consulter ventes, catalogue et stock, tenir les clients et leurs règlements, voir la caisse.</td></tr>
+  <tr><td class="chemin">Caissier</td><td>Sa filiale</td><td>Encaisser, consulter ventes, catalogue et stock, tenir les clients et leurs règlements, voir la caisse, saisir une recette ou une dépense. D'origine, ni remise, ni validation, ni annulation de vente.</td></tr>
   <tr><td class="chemin">Magasinier</td><td>Sa filiale</td><td>Articles et stock de bout en bout, transferts, production, livraisons, consultation fournisseurs.</td></tr>
 </table>
 
@@ -1678,16 +2024,22 @@ compris. Windows demande où enregistrer le fichier — ce n'est pas un téléch
   <tr><td class="chemin">Livraisons</td><td>Consulter · Préparer et suivre</td></tr>
   <tr><td class="chemin">Personnel</td><td>Consulter · Créer et modifier les fiches · Pointer les présences · Établir et payer les salaires</td></tr>
   <tr><td class="chemin">Rapports et surveillance</td><td>Consulter les historiques · Consulter le journal d'audit · Décider du sort d'une écriture refusée</td></tr>
-  <tr><td class="chemin">Paramètres</td><td>Ouvrir les paramètres · Affecter les rôles et activer les comptes · Définir les rôles et leurs permissions</td></tr>
+  <tr><td class="chemin">Paramètres</td><td>Ouvrir les paramètres · Modifier l'identité et les papiers de l'entreprise · Affecter les rôles et activer les comptes · Définir les rôles et leurs permissions</td></tr>
 </table>
+<p>Créer un compte, et ouvrir, modifier, fermer ou rouvrir un établissement, ne sont pas des
+permissions : ces gestes sont réservés au superadministrateur.</p>
 
 <h3>17.3 — Raccourcis clavier</h3>
 <table>
   <tr><th>Touche</th><th>Écran</th><th>Effet</th></tr>
-  <tr><td><span class="touche">F2</span></td><td>Point de vente</td><td>Aller dans la recherche d'article</td></tr>
+  <tr><td><span class="touche">F2</span></td><td>Point de vente</td><td>Ouvrir la fenêtre des articles</td></tr>
+  <tr><td><span class="touche">F8</span></td><td>Point de vente</td><td>Vente en espèces au compte juste, factures imprimées</td></tr>
+  <tr><td><span class="touche">F9</span></td><td>Point de vente</td><td>Mettre le ticket en brouillon</td></tr>
   <tr><td><span class="touche">F10</span></td><td>Point de vente</td><td>Nouvelle vente</td></tr>
   <tr><td><span class="touche">F11</span></td><td>Point de vente</td><td>Encaisser</td></tr>
-  <tr><td><span class="touche">Entrée</span></td><td>Recherche d'article</td><td>Ajouter le code exact, ou le résultat unique</td></tr>
+  <tr><td><span class="touche">Entrée</span></td><td>Champ <em>Code article</em></td><td>Ajouter le code exact, ou le résultat unique ; sinon ouvrir la fenêtre des articles sur la recherche</td></tr>
+  <tr><td><span class="touche">↑</span> <span class="touche">↓</span> <span class="touche">Entrée</span></td><td>Fenêtre des articles</td><td>Choisir un article, l'ajouter au ticket</td></tr>
+  <tr><td><span class="touche">Échap</span></td><td>Fenêtre des articles</td><td>Revenir au ticket</td></tr>
 </table>
 
 <h3>17.4 — Où sont les données</h3>
@@ -1705,9 +2057,11 @@ le serveur.</p>
 
 <div class="note" style="margin-top:8mm">
   <span class="titre">Ce guide</span>
-  <p>Il décrit la version <strong>1.4.0</strong> du 23 novembre 2026 — le numéro qui s'affiche sur
-  la page de connexion. Un poste resté en 0.4.0 n'a pas les écrans décrits ici : faites-le mettre
-  à jour.</p>
+  <p>Cette édition du 28 décembre 2026 décrit la version <strong>1.4.0</strong> — le numéro qui
+  s'affiche sur la page de connexion — avec les changements listés en tête du guide. Un poste
+  installé avec l'installeur du 23 novembre n'a pas encore ces changements : ils arrivent avec
+  l'installeur suivant. Un poste resté en 0.4.0 n'a pas non plus les écrans de la 1.4.0 : faites-le
+  mettre à jour.</p>
   <p>Les écrans évoluent : en cas de différence entre ce guide et l'application, c'est
   l'application qui a raison — signalez l'écart pour que le guide soit repris.</p>
 </div>

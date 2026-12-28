@@ -110,12 +110,12 @@ function Repere({ icone: Icone, nom, valeur }: { icone: typeof ClockIcon; nom: s
  */
 export function CorpsFacture({ numero, numeroCourt, date, vendeur, client, lignes, recap, modePaiement, filiale, mention, exemplaire }: Props) {
   const { filialeId } = useFilialeCourante();
-  const entreprise = useEntrepriseDocument(filialeId);
+  const { entreprise, enAttente } = useEntrepriseDocument(filialeId);
   const entete = enteteDocument(entreprise, filiale, entreprise?.documents.facture);
   const adresse = [entete.adresse, entete.ville].filter(Boolean).join(' — ');
 
   return (
-    <div className="document facture">
+    <div className="document facture" data-entete={enAttente ? 'attente' : 'pret'}>
       {entete.filigrane && <img src={entete.filigrane} alt="" aria-hidden className="document-filigrane" />}
       <header className="facture-entete">
         {entete.logo

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { usePowerSync, useQuery, useStatus } from '@powersync/react';
 import type { ArticleRow, CaisseRow, DepotRow, VenteBrouillonRow } from '@quinca/shared-types';
 import { articleFromRow, type Article } from '../../../core/articles';
@@ -14,33 +14,50 @@ export interface ArticleCatalogue extends Article {
   stock_disponible: number;
 }
 
+type LigneCatalogue = ArticleRow & { stock_disponible: number };
+
+const versArticle = (r: LigneCatalogue): ArticleCatalogue => ({ ...articleFromRow(r), stock_disponible: r.stock_disponible ?? 0 });
+
+/** Les articles vendables du dépôt, suivis en direct : la liste de la fenêtre des articles. */
 export function useCatalogue(filialeId: string | null, depotId: string | null, filtres: { recherche?: string; familleId?: string | null }) {
   const { sql, params } = useMemo(
     () => catalogueQuery(filialeId, depotId, filtres),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dépend des champs du filtre
     [filialeId, depotId, filtres.recherche, filtres.familleId],
   );
-  const { data, isLoading } = useQuery<ArticleRow & { stock_disponible: number }>(sql, params);
-  const articles = useMemo<ArticleCatalogue[]>(() => data.map((r) => ({ ...articleFromRow(r), stock_disponible: r.stock_disponible ?? 0 })), [data]);
+  const { data, isLoading } = useQuery<LigneCatalogue>(sql, params);
+  const articles = useMemo<ArticleCatalogue[]>(() => data.map(versArticle), [data]);
+  return { articles, isLoading };
+}
 
+/**
+ * Recherches lues directement en base, au moment de la touche Entrée.
+ *
+ * Indépendantes de l'état de rendu — la liste affichée repasse par
+ * l'ancienne recherche à chaque frappe, le temps que la requête suivie
+ * réponde —, donc fiables pour une douchette, qui tape le code et Entrée
+ * d'un seul trait. Rien n'est suivi : l'écran de vente n'a pas à garder
+ * deux cents articles en éveil pour un champ de saisie.
+ */
+export function useRechercheArticle(filialeId: string | null, depotId: string | null) {
   const db = usePowerSync();
-  /**
-   * Résultat unique d'une recherche, lu directement en base : indépendant de
-   * l'état de rendu (qui repasse par « vide » à chaque frappe), donc fiable
-   * pour « Entrée ajoute l'article » et les lecteurs de codes-barres.
-   */
-  const rechercherUnique = useCallback(
-    async (recherche: string): Promise<ArticleCatalogue | null> => {
-      const q = catalogueQuery(filialeId, depotId, { recherche, familleId: filtres.familleId });
-      const rows = await db.getAll<ArticleRow & { stock_disponible: number }>(q.sql, q.params);
-      const exact = rows.find((r) => (r.code ?? '').toUpperCase() === recherche.trim().toUpperCase());
-      const r = exact ?? (rows.length === 1 ? rows[0] : null);
-      return r ? { ...articleFromRow(r), stock_disponible: r.stock_disponible ?? 0 } : null;
-    },
-    [db, filialeId, depotId, filtres.familleId],
-  );
-
-  return { articles, isLoading, rechercherUnique };
+  return useMemo(() => {
+    const lire = async (recherche: string, familleId: string | null) => {
+      const q = catalogueQuery(filialeId, depotId, { recherche, familleId });
+      return (await db.getAll<LigneCatalogue>(q.sql, q.params)).map(versArticle);
+    };
+    return {
+      /** Le code exact, ou le seul article trouvé : ce qu'un code désigne sans ambiguïté. */
+      rechercherUnique: async (recherche: string): Promise<ArticleCatalogue | null> => {
+        const trouves = await lire(recherche, null);
+        const exact = trouves.find((a) => a.code.toUpperCase() === recherche.trim().toUpperCase());
+        return exact ?? (trouves.length === 1 ? trouves[0] : null);
+      },
+      /** Le premier article de la liste, telle que la fenêtre l'affiche : le code exact en tête. */
+      premierResultat: async (recherche: string, familleId: string | null): Promise<ArticleCatalogue | null> =>
+        (await lire(recherche, familleId))[0] ?? null,
+    };
+  }, [db, filialeId, depotId]);
 }
 
 /**

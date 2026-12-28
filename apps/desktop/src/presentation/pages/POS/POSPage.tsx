@@ -4,18 +4,23 @@ import { Cog6ToothIcon } from '@heroicons/react/24/outline';
 import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
 import { usePermissions } from '../../auth/usePermissions';
 import { useFilialeCourante } from '../../auth/useFilialeCourante';
-import CataloguePanel from '../../features/pos/CataloguePanel';
+import ChoixDepot from '../../features/pos/ChoixDepot';
 import PosteModal from '../../features/pos/PosteModal';
 import TicketPanel from '../../features/pos/TicketPanel';
 import { usePoste } from '../../features/pos/hooks';
 import { useDeriveHorloge } from '../../features/sync/useDeriveHorloge';
 
-/** Point de vente : catalogue à gauche, ticket à droite. Nécessite une caisse et un dépôt configurés sur le poste. */
+/**
+ * Point de vente : le ticket occupe l'écran, les articles s'ouvrent dans leur
+ * fenêtre (F2) ou entrent par leur code. Nécessite une caisse et un dépôt
+ * configurés sur le poste.
+ */
 export default function POSPage() {
   const { filialeId, estVueConsolidee } = useFilialeCourante();
   const { utilisateur } = useCurrentUtilisateur();
   const { peut } = usePermissions();
   const proforma = usePOSStore((s) => s.proforma);
+  const ticketEnCours = usePOSStore((s) => s.lignes.length > 0);
   const poste = usePoste(filialeId);
   const { avertissement } = useDeriveHorloge();
   const [reglages, setReglages] = useState(false);
@@ -72,18 +77,14 @@ export default function POSPage() {
   return (
     <div className="h-full flex flex-col gap-3 min-h-0">
       <div className="flex items-center justify-between text-xs text-neutral-500 print:hidden">
-        <span>Caisse <strong className="text-neutral-700">{poste.caisse!.nom}</strong> · Dépôt <strong className="text-neutral-700">{poste.depot!.nom}</strong>
+        <span>Caisse <strong className="text-neutral-700">{poste.caisse!.nom}</strong> · Dépôt{' '}
+          <ChoixDepot depots={poste.depots} depotId={ctx.depotId} ticketEnCours={ticketEnCours} onChoisir={(depotId) => poste.definir(ctx.caisseId, depotId)} />
           {proforma && <span className="ml-3 px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 font-medium" data-testid="bandeau-proforma">Facturation de la proforma {proforma.numero}</span>}
         </span>
-        <button onClick={() => setReglages(true)} className="flex items-center gap-1 hover:text-neutral-800"><Cog6ToothIcon className="w-4 h-4" /> Changer</button>
+        <button onClick={() => setReglages(true)} className="flex items-center gap-1 hover:text-neutral-800"><Cog6ToothIcon className="w-4 h-4" /> Réglages du poste</button>
       </div>
-      <div className="flex-1 flex gap-6 min-h-0">
-        <div className="flex-1 min-w-0 flex flex-col min-h-0">
-          <CataloguePanel filialeId={filialeId} depotId={ctx.depotId} />
-        </div>
-        <div className="w-96 flex-shrink-0 min-h-0">
-          <TicketPanel ctx={ctx} peutForcerStock={peutForcerStock} depot={poste.depot!.nom ?? ''} format={poste.format} />
-        </div>
+      <div className="flex-1 min-h-0">
+        <TicketPanel ctx={ctx} peutForcerStock={peutForcerStock} depot={poste.depot!.nom ?? ''} format={poste.format} />
       </div>
     </div>
   );

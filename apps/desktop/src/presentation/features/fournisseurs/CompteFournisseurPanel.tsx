@@ -8,7 +8,7 @@ import Pagination from '../../components/ui/Pagination';
 import { usePagination } from '../../hooks/usePagination';
 import { LIBELLES_PERIODE_REGLEMENT, construireReleve } from '../../../core/fournisseurs';
 import DocumentImprimable from '../../components/print/DocumentImprimable';
-import { formaterDate, formaterFcfa } from '../../hooks/useFormatage';
+import { formaterDate, formaterFcfa, formaterSolde, tonSolde } from '../../hooks/useFormatage';
 import ReglementFournisseurModal from './ReglementFournisseurModal';
 import { usePermissions } from '../../auth/usePermissions';
 import SelectFournisseur from './SelectFournisseur';
@@ -50,13 +50,13 @@ export default function CompteFournisseurPanel({ filialeId, filiale }: Props) {
             <td className="px-3 py-2 text-sm">{l.libelle}</td>
             <td className="px-3 py-2 text-sm text-right font-mono text-red-600">{l.debit ? formaterFcfa(l.debit) : ''}</td>
             <td className="px-3 py-2 text-sm text-right font-mono text-green-700">{l.credit ? formaterFcfa(l.credit) : ''}</td>
-            <td className={`px-3 py-2 text-sm text-right font-mono font-semibold ${l.solde > 0 ? 'text-red-600' : l.solde < 0 ? 'text-blue-700' : ''}`}>{formaterFcfa(l.solde)}</td>
+            <td className={`px-3 py-2 text-sm text-right font-mono font-semibold whitespace-nowrap ${l.solde ? tonSolde(l.solde) : ''}`}>{formaterSolde(l.solde, 'fournisseur')}</td>
           </tr>
         ))}
       </tbody>
       {fournisseur && (
         <tfoot className="bg-neutral-50 border-t border-neutral-200 text-sm font-semibold">
-          <tr><td colSpan={3} className="px-3 py-2 text-right">Totaux</td><td className="px-3 py-2 text-right font-mono text-red-600">{formaterFcfa(totalDebit)}</td><td className="px-3 py-2 text-right font-mono text-green-700">{formaterFcfa(totalCredit)}</td><td className="px-3 py-2 text-right font-mono">{formaterFcfa(fournisseur.solde_actuel)}</td></tr>
+          <tr><td colSpan={3} className="px-3 py-2 text-right">Totaux</td><td className="px-3 py-2 text-right font-mono text-red-600">{formaterFcfa(totalDebit)}</td><td className="px-3 py-2 text-right font-mono text-green-700">{formaterFcfa(totalCredit)}</td><td className="px-3 py-2 text-right font-mono whitespace-nowrap">{formaterSolde(fournisseur.solde_actuel, 'fournisseur')}</td></tr>
         </tfoot>
       )}
     </table>
@@ -84,13 +84,13 @@ export default function CompteFournisseurPanel({ filialeId, filiale }: Props) {
             {/* Cinq tuiles : la teinte sans la pastille, faute de largeur. */}
             <Indicateur
               label={`Solde initial${fournisseur.date_effet_solde ? ` au ${formaterDate(fournisseur.date_effet_solde)}` : ''}`}
-              valeur={formaterFcfa(fournisseur.solde_initial)} couleur="nuit"
+              valeur={formaterSolde(fournisseur.solde_initial, 'fournisseur')} couleur="nuit"
             />
             <Indicateur label="Débit (factures)" valeur={formaterFcfa(fournisseur.cumul_factures)} ton="text-red-600" couleur="violet" />
             <Indicateur label="Crédit (règlements)" valeur={formaterFcfa(fournisseur.cumul_reglements)} ton="text-green-700" couleur="vert" />
             <Indicateur
-              label="Solde actuel" valeur={formaterFcfa(fournisseur.solde_actuel)}
-              ton={fournisseur.solde_actuel > 0 ? 'text-red-600' : fournisseur.solde_actuel < 0 ? 'text-blue-700' : 'text-green-700'}
+              label="Solde actuel" valeur={formaterSolde(fournisseur.solde_actuel, 'fournisseur')}
+              ton={tonSolde(fournisseur.solde_actuel)}
               couleur="ambre"
               sous={fournisseur.solde_actuel > 0 ? 'Nous devons' : fournisseur.solde_actuel < 0 ? 'Avoir en notre faveur' : 'Compte soldé'}
             />
@@ -115,14 +115,14 @@ export default function CompteFournisseurPanel({ filialeId, filiale }: Props) {
         <DocumentImprimable titre={`Relevé de compte — ${fournisseur.raison_sociale}`} filiale={filiale} onClose={() => setModal(null)}>
           <div className="document-cartouches">
             <div className="document-bloc"><strong>{fournisseur.raison_sociale}</strong><br />N° compte : {fournisseur.numero_compte ?? fournisseur.code}<br />{fournisseur.adresse ?? ''}<br />{fournisseur.telephone ?? fournisseur.mobile ?? ''}</div>
-            <div className="document-bloc">Arrêté au {new Date().toLocaleDateString('fr-FR')}<br />Solde actuel : <strong>{formaterFcfa(fournisseur.solde_actuel)}</strong></div>
+            <div className="document-bloc">Arrêté au {new Date().toLocaleDateString('fr-FR')}<br />Solde actuel : <strong>{formaterSolde(fournisseur.solde_actuel, 'fournisseur')}</strong></div>
           </div>
           <table className="document-liste">
             <thead><tr><th>Date</th><th>Pièce</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th>Solde</th></tr></thead>
-            <tbody>{releve.map((l, i) => <tr key={i}><td>{formaterDate(l.date)}</td><td>{l.piece}</td><td>{l.libelle}</td><td className="num">{l.debit ? formaterFcfa(l.debit) : ''}</td><td className="num">{l.credit ? formaterFcfa(l.credit) : ''}</td><td className="num">{formaterFcfa(l.solde)}</td></tr>)}
-              <tr><th colSpan={3}>Totaux</th><th className="num">{formaterFcfa(totalDebit)}</th><th className="num">{formaterFcfa(totalCredit)}</th><th className="num">{formaterFcfa(fournisseur.solde_actuel)}</th></tr>
+            <tbody>{releve.map((l, i) => <tr key={i}><td>{formaterDate(l.date)}</td><td>{l.piece}</td><td>{l.libelle}</td><td className="num">{l.debit ? formaterFcfa(l.debit) : ''}</td><td className="num">{l.credit ? formaterFcfa(l.credit) : ''}</td><td className="num">{formaterSolde(l.solde, 'fournisseur')}</td></tr>)}
+              <tr><th colSpan={3}>Totaux</th><th className="num">{formaterFcfa(totalDebit)}</th><th className="num">{formaterFcfa(totalCredit)}</th><th className="num">{formaterSolde(fournisseur.solde_actuel, 'fournisseur')}</th></tr>
             </tbody>
-            <tfoot><tr><td colSpan={6} className="document-liste-pied">Relevé de compte · {fournisseur.raison_sociale} · {filiale.nom} · solde {formaterFcfa(fournisseur.solde_actuel)} · édité le {new Date().toLocaleDateString('fr-FR')}</td></tr></tfoot>
+            <tfoot><tr><td colSpan={6} className="document-liste-pied">Relevé de compte · {fournisseur.raison_sociale} · {filiale.nom} · solde {formaterSolde(fournisseur.solde_actuel, 'fournisseur')} · édité le {new Date().toLocaleDateString('fr-FR')}</td></tr></tfoot>
           </table>
         </DocumentImprimable>
       )}

@@ -9,11 +9,13 @@ interface ModalProps {
   children: ReactNode;
   /** Largeur max Tailwind, ex. `max-w-2xl`. */
   largeur?: string;
+  /** Bandeau fixe sous le titre — une recherche, des filtres — qui ne défile pas avec le contenu. */
+  outils?: ReactNode;
   pied?: ReactNode;
 }
 
 /** Boîte de dialogue modale : fermeture par Échap, clic sur le fond ou la croix. */
-export default function Modal({ titre, sousTitre, onClose, children, largeur = 'max-w-2xl', pied }: ModalProps) {
+export default function Modal({ titre, sousTitre, onClose, children, largeur = 'max-w-2xl', outils, pied }: ModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -40,6 +42,7 @@ export default function Modal({ titre, sousTitre, onClose, children, largeur = '
             <XMarkIcon className="w-5 h-5" />
           </button>
         </div>
+        {outils && <div className="px-6 py-4 border-b border-neutral-200">{outils}</div>}
         <div className="flex-1 overflow-y-auto p-6">{children}</div>
         {pied && <div className="p-4 border-t border-neutral-200 flex justify-end gap-3">{pied}</div>}
       </div>

@@ -6,7 +6,7 @@ import { lienMailto, ouvrirLien } from '../../../infrastructure/desktop/ouvrirLi
 import Carte from '../../components/ui/Carte';
 import FormField, { inputClass } from '../../components/ui/FormField';
 import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
-import { formaterDate, formaterFcfa } from '../../hooks/useFormatage';
+import { formaterDate, formaterFcfa, formaterSolde } from '../../hooks/useFormatage';
 import { useNotifier } from '../../notifications/useNotifier';
 import { useClient, useClients, useFacturesClient } from './hooks';
 
@@ -49,7 +49,7 @@ function RelanceEditeur({ filiale, client }: { filiale: Props['filiale']; client
       <Carte
         titre="Factures impayées"
         icone={DocumentTextIcon}
-        sous={`Solde du compte : ${formaterFcfa(client.solde_actuel)}`}
+        sous={`Solde du compte : ${formaterSolde(client.solde_actuel, 'client')}`}
         className="lg:col-span-2"
       >
       <div className="space-y-3">

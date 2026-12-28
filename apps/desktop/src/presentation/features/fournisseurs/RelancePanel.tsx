@@ -6,7 +6,7 @@ import { lienMailto, ouvrirLien } from '../../../infrastructure/desktop/ouvrirLi
 import Carte from '../../components/ui/Carte';
 import FormField, { inputClass } from '../../components/ui/FormField';
 import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
-import { formaterDate, formaterFcfa } from '../../hooks/useFormatage';
+import { formaterDate, formaterFcfa, formaterSolde, tonSolde } from '../../hooks/useFormatage';
 import { useNotifier } from '../../notifications/useNotifier';
 import SelectFournisseur from './SelectFournisseur';
 import { useCommandes, useFournisseur, type CommandeVueRow } from './hooks';
@@ -90,7 +90,7 @@ export default function RelancePanel({ filialeId, filiale }: Props) {
         {fournisseur && (
           <div className="md:col-span-2 text-sm text-neutral-600">
             {fournisseur.email ? <>Destinataire : <strong>{fournisseur.email}</strong>{fournisseur.interlocuteur ? ` (${fournisseur.interlocuteur})` : ''}</> : <span className="text-red-600">Aucune adresse e-mail sur la fiche.</span>}
-            {' · '}Solde : <strong className={fournisseur.solde_actuel < 0 ? 'text-blue-700' : fournisseur.solde_actuel > 0 ? 'text-red-600' : ''}>{formaterFcfa(fournisseur.solde_actuel)}</strong>
+            {' · '}Solde : <strong className={Math.round(fournisseur.solde_actuel) ? tonSolde(fournisseur.solde_actuel) : ''}>{formaterSolde(fournisseur.solde_actuel, 'fournisseur')}</strong>
           </div>
         )}
       </div>

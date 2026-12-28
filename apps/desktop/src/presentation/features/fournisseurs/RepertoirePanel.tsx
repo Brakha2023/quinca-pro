@@ -16,7 +16,7 @@ import { controleInlineClass, inputClass } from '../../components/ui/FormField';
 import DocumentImprimable from '../../components/print/DocumentImprimable';
 import { usePermissions } from '../../auth/usePermissions';
 import { useRepository } from '../../hooks/useRepository';
-import { formaterFcfa } from '../../hooks/useFormatage';
+import { formaterFcfa, formaterSolde, tonSolde } from '../../hooks/useFormatage';
 import { useNotifier } from '../../notifications/useNotifier';
 import { useConfirmation } from '../../confirmation/useConfirmation';
 import { cheminFournisseurs } from '../../pages/Fournisseurs/onglets';
@@ -145,10 +145,10 @@ export default function RepertoirePanel({ filialeId, filiale }: Props) {
                   <td className="px-3 py-2 text-sm text-neutral-600">{f.famille ?? '—'}</td>
                   <td className="px-3 py-2 text-sm text-neutral-600">{f.type_article ?? '—'}</td>
                   <td className="px-3 py-2 text-sm text-neutral-600">{f.telephone ?? f.mobile ?? '—'}</td>
-                  <td className="px-3 py-2 text-sm text-right font-mono text-neutral-600">{formaterFcfa(f.solde_initial)}</td>
+                  <td className="px-3 py-2 text-sm text-right font-mono text-neutral-600 whitespace-nowrap">{formaterSolde(f.solde_initial, 'fournisseur')}</td>
                   <td className="px-3 py-2 text-sm text-right font-mono text-neutral-600">{formaterFcfa(f.cumul_factures)}</td>
                   <td className="px-3 py-2 text-sm text-right font-mono text-green-700">{formaterFcfa(f.cumul_reglements)}</td>
-                  <td className={`px-3 py-2 text-sm text-right font-mono font-bold ${f.solde_actuel > 0 ? 'text-red-600' : f.solde_actuel < 0 ? 'text-blue-700' : 'text-green-700'}`}>{formaterFcfa(f.solde_actuel)}</td>
+                  <td className={`px-3 py-2 text-sm text-right font-mono font-bold whitespace-nowrap ${tonSolde(f.solde_actuel)}`}>{formaterSolde(f.solde_actuel, 'fournisseur')}</td>
                   <td className="px-3 py-2 text-center">
                     <div className="flex items-center justify-center gap-0.5">
                       <button onClick={() => setModal({ type: 'details', id: f.id })} className={`${action} hover:bg-blue-50 text-blue-600`} title="Fiche fournisseur"><EyeIcon className="w-4 h-4" /></button>
@@ -172,10 +172,10 @@ export default function RepertoirePanel({ filialeId, filiale }: Props) {
               <tfoot className="bg-neutral-50 border-t border-neutral-200 text-sm font-semibold">
                 <tr>
                   <td colSpan={5} className="px-3 py-2 text-right">Somme</td>
-                  <td className="px-3 py-2 text-right font-mono">{formaterFcfa(totaux.initial)}</td>
+                  <td className="px-3 py-2 text-right font-mono whitespace-nowrap">{formaterSolde(totaux.initial, 'fournisseur')}</td>
                   <td className="px-3 py-2 text-right font-mono">{formaterFcfa(totaux.factures)}</td>
                   <td className="px-3 py-2 text-right font-mono text-green-700">{formaterFcfa(totaux.reglements)}</td>
-                  <td className={`px-3 py-2 text-right font-mono ${totaux.solde > 0 ? 'text-red-600' : 'text-green-700'}`}>{formaterFcfa(totaux.solde)}</td>
+                  <td className={`px-3 py-2 text-right font-mono whitespace-nowrap ${tonSolde(totaux.solde)}`}>{formaterSolde(totaux.solde, 'fournisseur')}</td>
                   <td />
                 </tr>
               </tfoot>
@@ -201,13 +201,13 @@ export default function RepertoirePanel({ filialeId, filiale }: Props) {
             <thead><tr><th>N° compte</th><th>Raison sociale</th><th>Solde initial</th><th>Facture</th><th>Règlement</th><th>Solde</th></tr></thead>
             <tbody>
               {fournisseurs.map((f) => (
-                <tr key={f.id}><td>{f.numero_compte ?? f.code}</td><td>{f.raison_sociale}</td><td className="num">{formaterFcfa(f.solde_initial)}</td><td className="num">{formaterFcfa(f.cumul_factures)}</td><td className="num">{formaterFcfa(f.cumul_reglements)}</td><td className="num"><strong>{formaterFcfa(f.solde_actuel)}</strong></td></tr>
+                <tr key={f.id}><td>{f.numero_compte ?? f.code}</td><td>{f.raison_sociale}</td><td className="num">{formaterSolde(f.solde_initial, 'fournisseur')}</td><td className="num">{formaterFcfa(f.cumul_factures)}</td><td className="num">{formaterFcfa(f.cumul_reglements)}</td><td className="num"><strong>{formaterSolde(f.solde_actuel, 'fournisseur')}</strong></td></tr>
               ))}
-              <tr><th colSpan={2}>Total</th><th className="num">{formaterFcfa(totaux.initial)}</th><th className="num">{formaterFcfa(totaux.factures)}</th><th className="num">{formaterFcfa(totaux.reglements)}</th><th className="num">{formaterFcfa(totaux.solde)}</th></tr>
+              <tr><th colSpan={2}>Total</th><th className="num">{formaterSolde(totaux.initial, 'fournisseur')}</th><th className="num">{formaterFcfa(totaux.factures)}</th><th className="num">{formaterFcfa(totaux.reglements)}</th><th className="num">{formaterSolde(totaux.solde, 'fournisseur')}</th></tr>
             </tbody>
             {/* Répété au bas de chaque page : une page détachée du reste doit
                 dire d'où elle sort. */}
-            <tfoot><tr><td colSpan={6} className="document-liste-pied">Balance générale fournisseurs · {filiale.nom} · {fournisseurs.length} fournisseur(s) · solde {formaterFcfa(totaux.solde)} · arrêtée au {new Date().toLocaleDateString('fr-FR')}</td></tr></tfoot>
+            <tfoot><tr><td colSpan={6} className="document-liste-pied">Balance générale fournisseurs · {filiale.nom} · {fournisseurs.length} fournisseur(s) · solde {formaterSolde(totaux.solde, 'fournisseur')} · arrêtée au {new Date().toLocaleDateString('fr-FR')}</td></tr></tfoot>
           </table>
         </DocumentImprimable>
       )}

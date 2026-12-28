@@ -66,7 +66,7 @@ function tableauTropLarge(feuille: HTMLElement): boolean {
  */
 export default function CorpsDocument({ titre, filiale, nature, paysage, children }: Props) {
   const { filialeId } = useFilialeCourante();
-  const entreprise = useEntrepriseDocument(filialeId);
+  const { entreprise, enAttente } = useEntrepriseDocument(filialeId);
   const entete = enteteDocument(entreprise, filiale, nature ? entreprise?.documents[nature] : undefined);
 
   const feuille = useRef<HTMLDivElement>(null);
@@ -93,6 +93,7 @@ export default function CorpsDocument({ titre, filiale, nature, paysage, childre
     <div
       ref={feuille}
       className={`document${paysage ? ' document-paysage' : ''}`}
+      data-entete={enAttente ? 'attente' : 'pret'}
       data-orientation={paysage === undefined ? undefined : paysage ? 'paysage' : 'portrait'}
     >
       {entete.filigrane && <img src={entete.filigrane} alt="" aria-hidden className="document-filigrane" />}

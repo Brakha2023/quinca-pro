@@ -91,8 +91,12 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   await page.getByRole('button', { name: 'Créer' }).click();
   await page.waitForURL(/#\/clients\/compte\?id=/);
   await page.locator('[data-testid=compte-client-indicateurs]').waitFor();
-  await page.locator('tbody tr', { hasText: 'Solde initial' }).locator('text=-20 000 F').waitFor();
-  verifier(true, 'client créé (avance d’ouverture 20 000 → solde −20 000) puis compte client ouvert');
+  await page.locator('tbody tr', { hasText: 'Solde initial' }).locator('text=20 000 F avoir').waitFor();
+  verifier(true, 'client créé (avance d’ouverture 20 000) puis compte client ouvert : le relevé dit « 20 000 F avoir »');
+  // Le signe ne sert qu'au calcul : à l'écran, un avoir s'écrit en toutes lettres, jamais « −20 000 F ».
+  const tuilesClient = (await page.textContent('[data-testid=compte-client-indicateurs]')).replace(/[\u202f\u00a0]/g, ' ');
+  verifier(tuilesClient.includes('20 000 F avoir') && !/[-−]\s?\d/.test(tuilesClient),
+    `compte client : solde initial et solde en cours sans signe moins (${tuilesClient.slice(0, 160)})`);
 
   await sousMenu.getByRole('link', { name: 'Répertoire' }).click();
   await page.locator('tbody tr', { hasText: 'Client Test UI' }).waitFor();
@@ -101,8 +105,8 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   await page.locator('#reglement-form select[name=caisse_id]').selectOption({ label: 'Caisse principale' });
   await page.getByRole('button', { name: 'Encaisser', exact: true }).click();
   await page.locator('[aria-live]', { hasText: 'Règlement REG-' }).waitFor();
-  await page.locator('tbody tr', { hasText: 'Client Test UI' }).locator('text=-35 000 F').waitFor();
-  verifier(true, 'règlement encaissé via l’UI, solde mis à jour en temps réel (−20 000 − 15 000)');
+  await page.locator('tbody tr', { hasText: 'Client Test UI' }).locator('text=35 000 F avoir').waitFor();
+  verifier(true, 'règlement encaissé via l’UI, solde mis à jour en temps réel (avoir 20 000 + 15 000 = « 35 000 F avoir »)');
 
   await page.locator('tbody tr', { hasText: 'SARL KONÉ' }).getByTitle('Fiche client').click();
   await page.getByRole('dialog').locator('td', { hasText: 'CHQ 123' }).waitFor();
@@ -182,7 +186,8 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   // francs : 5 % d'un sac à 5 500 font 275 F, proposés d'office.
   verifier((await page.textContent('label[for=remise-vente]')).includes('5 % client'),
     'le taux négocié du client est rappelé au comptoir');
-  await page.locator('button:has-text("CIM-50")').first().click();
+  await page.getByTestId('saisie-code').fill('CIM-50');
+  await page.getByTestId('saisie-code').press('Enter');
   await page.waitForFunction(() => document.querySelector('[data-testid=remise-globale]').value === '275');
   verifier(true, 'remise client (5 %) convertie en francs sur le ticket');
   verifier(true, 'POS : sélection d’un client applique sa remise (5 %) d’office');

@@ -122,6 +122,9 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   await page.getByRole('dialog', { name: 'Nouveau fournisseur' }).waitFor();
   await page.locator('#fournisseur-form input[name=raison_sociale]').fill('CIM IVOIRE SA');
   await page.locator('#fournisseur-form input[name=email]').fill('ventes@cimivoire.ci');
+  // Une avance déjà versée se saisit comme chez les clients : un montant, puis son sens.
+  await page.locator('#fournisseur-form input[name=solde_initial]').fill('10000');
+  await page.locator('#fournisseur-form [data-testid=sens-solde]').selectOption('AVANCE');
   await page.getByRole('dialog').getByRole('button', { name: 'Banque' }).click();
   await page.locator('#fournisseur-form input[name=banque]').fill('SGBCI');
   await page.getByRole('dialog').getByRole('button', { name: 'Complément' }).click();
@@ -130,6 +133,14 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   await page.waitForURL(/#\/fournisseurs\/compte\?id=/);
   await page.locator('[data-testid=compte-indicateurs]').waitFor();
   verifier(true, 'fiche à onglets créée → ouverture du compte fournisseur');
+  await page.locator('tbody tr', { hasText: 'Solde initial' }).locator('text=10 000 F avoir').waitFor();
+  const avance = await page.evaluate(async () => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    return (await db.get("SELECT solde_initial FROM fournisseurs WHERE raison_sociale = 'CIM IVOIRE SA'")).solde_initial;
+  });
+  const tuilesFournisseur = (await page.textContent('[data-testid=compte-indicateurs]')).replace(/[\u202f\u00a0]/g, ' ');
+  verifier(avance === -10000 && tuilesFournisseur.includes('10 000 F avoir') && !/[-−]\s?\d/.test(tuilesFournisseur),
+    `avance versée chez le fournisseur : −10 000 en base, « 10 000 F avoir » à l’écran (${avance} · ${tuilesFournisseur.slice(0, 120)})`);
 
   await sousMenu.getByRole('link', { name: 'Compte fournisseur' }).click();
   await page.locator('[data-testid=select-fournisseur]').selectOption(r.fid);

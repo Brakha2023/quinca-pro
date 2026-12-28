@@ -9,7 +9,7 @@ import { usePagination } from '../../hooks/usePagination';
 import { LIBELLES_PERIODE_REGLEMENT_CLIENT, construireReleveClient, disponibiliteCredit } from '../../../core/clients';
 import DocumentImprimable from '../../components/print/DocumentImprimable';
 import FormField, { inputClass } from '../../components/ui/FormField';
-import { formaterDate, formaterFcfa } from '../../hooks/useFormatage';
+import { formaterDate, formaterFcfa, formaterSolde, tonSolde } from '../../hooks/useFormatage';
 import ReglementModal from './ReglementModal';
 import { usePermissions } from '../../auth/usePermissions';
 import SelectClient from './SelectClient';
@@ -51,7 +51,7 @@ export default function CompteClientPanel({ filialeId, filiale }: Props) {
       <td className={imprimer ? 'num' : 'px-3 py-2 text-sm text-right font-mono text-red-600'}>{l.facture ? formaterFcfa(l.facture) : ''}</td>
       <td className={imprimer ? 'num' : 'px-3 py-2 text-sm text-right font-mono text-green-700'}>{l.reglement ? formaterFcfa(l.reglement) : ''}</td>
       <td className={imprimer ? 'num' : 'px-3 py-2 text-sm text-right font-mono text-blue-700'}>{l.disponibilite ? formaterFcfa(l.disponibilite) : ''}</td>
-      <td className={imprimer ? 'num' : `px-3 py-2 text-sm text-right font-mono font-semibold ${l.solde > 0 ? 'text-red-600' : l.solde < 0 ? 'text-blue-700' : ''}`}>{formaterFcfa(l.solde)}</td>
+      <td className={imprimer ? 'num' : `px-3 py-2 text-sm text-right font-mono font-semibold whitespace-nowrap ${l.solde ? tonSolde(l.solde) : ''}`}>{formaterSolde(l.solde, 'client')}</td>
     </tr>
   ));
 
@@ -81,13 +81,13 @@ export default function CompteClientPanel({ filialeId, filiale }: Props) {
                 « Règlement (crédit) » à la ligne trois fois. */}
             <Indicateur
               label={`Solde initial${client.date_effet_solde ? ` au ${formaterDate(client.date_effet_solde)}` : ''}`}
-              valeur={formaterFcfa(client.solde_initial)} couleur="nuit"
+              valeur={formaterSolde(client.solde_initial, 'client')} couleur="nuit"
             />
             <Indicateur label="Facture (débit)" valeur={formaterFcfa(client.cumul_factures)} ton="text-red-600" couleur="rouge" />
             <Indicateur label="Règlement (crédit)" valeur={formaterFcfa(client.cumul_reglements)} ton="text-green-700" couleur="vert" />
             <Indicateur
-              label="Solde en cours" valeur={formaterFcfa(client.solde_actuel)}
-              ton={client.solde_actuel > 0 ? 'text-red-600' : client.solde_actuel < 0 ? 'text-blue-700' : 'text-green-700'}
+              label="Solde en cours" valeur={formaterSolde(client.solde_actuel, 'client')}
+              ton={tonSolde(client.solde_actuel)}
               couleur="ambre"
               sous={client.solde_actuel > 0 ? 'Le client doit' : client.solde_actuel < 0 ? 'Avance disponible' : 'Compte soldé'}
             />
@@ -116,7 +116,7 @@ export default function CompteClientPanel({ filialeId, filiale }: Props) {
               </thead>
               <tbody className="divide-y divide-neutral-100">{lignesTable(pages.trancher(releve), false)}</tbody>
               <tfoot className="bg-yellow-50 border-t border-neutral-200 text-sm font-semibold">
-                <tr><td colSpan={3} className="px-3 py-2 text-right">Total</td><td className="px-3 py-2 text-right font-mono text-red-600">{formaterFcfa(totalFacture)}</td><td className="px-3 py-2 text-right font-mono text-green-700">{formaterFcfa(totalReglement)}</td><td className="px-3 py-2 text-right font-mono text-blue-700">{formaterFcfa(Math.max(-client.solde_actuel, 0))}</td><td className="px-3 py-2 text-right font-mono">{formaterFcfa(client.solde_actuel)}</td></tr>
+                <tr><td colSpan={3} className="px-3 py-2 text-right">Total</td><td className="px-3 py-2 text-right font-mono text-red-600">{formaterFcfa(totalFacture)}</td><td className="px-3 py-2 text-right font-mono text-green-700">{formaterFcfa(totalReglement)}</td><td className="px-3 py-2 text-right font-mono text-blue-700">{formaterFcfa(Math.max(-client.solde_actuel, 0))}</td><td className="px-3 py-2 text-right font-mono whitespace-nowrap">{formaterSolde(client.solde_actuel, 'client')}</td></tr>
               </tfoot>
             </table>
             </div>
@@ -133,15 +133,15 @@ export default function CompteClientPanel({ filialeId, filiale }: Props) {
         <DocumentImprimable titre={`Relevé de compte — ${client.raison_sociale}`} filiale={filiale} onClose={() => setModal(null)}>
           <div className="document-cartouches">
             <div className="document-bloc"><strong>{client.raison_sociale}</strong><br />Code : {client.numero_compte ?? client.code}<br />{client.adresse ?? ''}<br />{client.mobile ?? client.telephone ?? ''}</div>
-            <div className="document-bloc">{dateDebut || dateFin ? `Période du ${dateDebut || '…'} au ${dateFin || '…'}` : `Arrêté au ${new Date().toLocaleDateString('fr-FR')}`}<br />Solde d'ouverture : {formaterFcfa(client.solde_initial)}<br />Solde : <strong>{formaterFcfa(client.solde_actuel)}</strong></div>
+            <div className="document-bloc">{dateDebut || dateFin ? `Période du ${dateDebut || '…'} au ${dateFin || '…'}` : `Arrêté au ${new Date().toLocaleDateString('fr-FR')}`}<br />Solde d'ouverture : {formaterSolde(client.solde_initial, 'client')}<br />Solde : <strong>{formaterSolde(client.solde_actuel, 'client')}</strong></div>
           </div>
           <table className="document-liste">
             <thead><tr><th>Date</th><th>N° pièce</th><th>Désignation</th><th>Facture</th><th>Règlement</th><th>Disponibilité</th><th>Solde</th></tr></thead>
             <tbody>
               {lignesTable(releve, true)}
-              <tr><th colSpan={3}>Total</th><th className="num">{formaterFcfa(totalFacture)}</th><th className="num">{formaterFcfa(totalReglement)}</th><th className="num">{formaterFcfa(Math.max(-client.solde_actuel, 0))}</th><th className="num">{formaterFcfa(client.solde_actuel)}</th></tr>
+              <tr><th colSpan={3}>Total</th><th className="num">{formaterFcfa(totalFacture)}</th><th className="num">{formaterFcfa(totalReglement)}</th><th className="num">{formaterFcfa(Math.max(-client.solde_actuel, 0))}</th><th className="num">{formaterSolde(client.solde_actuel, 'client')}</th></tr>
             </tbody>
-            <tfoot><tr><td colSpan={7} className="document-liste-pied">Relevé de compte · {client.raison_sociale} · {filiale.nom} · solde {formaterFcfa(client.solde_actuel)} · édité le {new Date().toLocaleDateString('fr-FR')}</td></tr></tfoot>
+            <tfoot><tr><td colSpan={7} className="document-liste-pied">Relevé de compte · {client.raison_sociale} · {filiale.nom} · solde {formaterSolde(client.solde_actuel, 'client')} · édité le {new Date().toLocaleDateString('fr-FR')}</td></tr></tfoot>
           </table>
         </DocumentImprimable>
       )}

@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircleIcon, PrinterIcon } from '@heroicons/react/24/outline';
 import { MODES_PAIEMENT, type ModePaiementPropose } from '@quinca/shared-types';
 import Bouton from '../../components/ui/Bouton';
@@ -12,6 +11,7 @@ import {
   avoirClient,
   calculerTotaux,
   preparerVente,
+  sortieFactures,
   sortieParDefaut,
   type FormatImpression,
   type LignePanier,
@@ -22,6 +22,7 @@ import {
 import type { Client } from '../../../core/clients';
 import { codePoste } from '../../../infrastructure/desktop/identitePoste';
 import { VentesRepository, type ContexteVente } from '../../../infrastructure/powersync/repositories/VentesRepository';
+import { imprimerQuandPret } from '../../components/print/imprimer';
 import ChampMontant from '../../components/ui/ChampMontant';
 import Modal from '../../components/ui/Modal';
 import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
@@ -42,6 +43,12 @@ interface Props {
   format: FormatImpression;
   livraison: LivraisonDemande | null;
   peutForcerStock: boolean;
+  /**
+   * Encaissement d'un geste (F8) : la vente part aussitôt, en espèces au
+   * compte juste, et les factures s'impriment dès qu'elle est enregistrée. Un
+   * refus (stock insuffisant…) ramène à l'écran ordinaire, montant déjà posé.
+   */
+  direct?: boolean;
   onClose: () => void;
   onTerminee: () => void;
 }
@@ -49,7 +56,7 @@ interface Props {
 const COUPURES = [500, 1000, 2000, 5000, 10000];
 
 /** Paiement puis confirmation : la vente est enregistrée en une transaction locale, le ticket peut être imprimé. */
-export default function PaiementModal({ ctx, depot, format, livraison, peutForcerStock, onClose, onTerminee }: Props) {
+export default function PaiementModal({ ctx, depot, format, livraison, peutForcerStock, direct = false, onClose, onTerminee }: Props) {
   const repository = useRepository(VentesRepository);
   const notifier = useNotifier();
   const confirmer = useConfirmation();
@@ -67,15 +74,16 @@ export default function PaiementModal({ ctx, depot, format, livraison, peutForce
    * selon le réglage du poste et la livraison demandée (voir `sortieParDefaut`),
    * et modifiable d'un clic avant d'imprimer.
    */
-  const [sortie, setSortie] = useState<SortiePapier>(sortieParDefaut(format, livraison !== null));
+  const [sortie, setSortie] = useState<SortiePapier>(direct ? sortieFactures(livraison !== null) : sortieParDefaut(format, livraison !== null));
 
   /**
-   * Imprime la sortie demandée. Le document doit être dans le DOM avant
-   * d'ouvrir la boîte d'impression du système, d'où le rendu forcé.
+   * Imprime la sortie demandée. La feuille choisie se monte à l'instant : on
+   * attend qu'elle ait son en-tête et son logo avant d'ouvrir la boîte
+   * d'impression du système (voir `imprimerQuandPret`).
    */
   const imprimer = (choisi: SortiePapier) => {
-    flushSync(() => setSortie(choisi));
-    window.print();
+    setSortie(choisi);
+    void imprimerQuandPret();
   };
 
   const modesDisponibles = MODES_PAIEMENT.filter((m) => m !== 'CREDIT' || (client && client.plafond_credit > 0));
@@ -116,6 +124,35 @@ export default function PaiementModal({ ctx, depot, format, livraison, peutForce
       setEnCours(false);
     }
   };
+
+  /*
+   * L'encaissement d'un geste. Les gardes tiennent la promesse « une touche,
+   * une vente » : le mode strict de React rejoue les effets au montage, et une
+   * vente enregistrée deux fois, c'est deux numéros et deux sorties de stock.
+   */
+  const directLance = useRef(false);
+  useEffect(() => {
+    if (!direct || directLance.current) return;
+    directLance.current = true;
+    if (apercu.ok) void encaisser();
+    else notifier('erreur', apercu.message);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule fois, à l'ouverture
+  }, []);
+
+  /*
+   * Les factures sortent dès que la vente est sûre — pas avant : une vente
+   * refusée n'a pas de papier. On laisse d'abord s'afficher « Vente
+   * enregistrée », que la boîte d'impression du système ne cache pas un écran
+   * blanc ; le caissier y garde les boutons pour réimprimer ou changer de
+   * papier. Les factures viennent d'être montées : on attend leur en-tête et
+   * leur logo.
+   */
+  const directImprime = useRef(false);
+  useEffect(() => {
+    if (!direct || !terminee || directImprime.current) return;
+    directImprime.current = true;
+    void imprimerQuandPret();
+  }, [direct, terminee]);
 
   if (terminee) {
     const p = terminee.preparee;

@@ -8,7 +8,7 @@ import Modal from '../../components/ui/Modal';
 import FormField, { inputClass, inputErrorClass } from '../../components/ui/FormField';
 import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
 import { useRepository } from '../../hooks/useRepository';
-import { formaterFcfa, formaterDate } from '../../hooks/useFormatage';
+import { formaterFcfa, formaterDate, formaterSolde } from '../../hooks/useFormatage';
 import { useNotifier } from '../../notifications/useNotifier';
 import { useCaisses } from '../clients/hooks';
 import { useAchatsFournisseur } from './hooks';
@@ -40,7 +40,7 @@ export default function ReglementFournisseurModal({ filialeId, fournisseur, onCl
   };
 
   return (
-    <Modal titre={`Payer — ${fournisseur.raison_sociale}`} sousTitre={`Dette actuelle : ${formaterFcfa(fournisseur.solde_actuel)}`} largeur="max-w-lg" onClose={onClose} pied={
+    <Modal titre={`Payer — ${fournisseur.raison_sociale}`} sousTitre={`Solde du compte : ${formaterSolde(fournisseur.solde_actuel, 'fournisseur')}`} largeur="max-w-lg" onClose={onClose} pied={
       <>
         <button type="button" onClick={onClose} className="px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-lg">Annuler</button>
         <button type="submit" form="rgf-form" disabled={isSubmitting} className="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:bg-neutral-300 text-white font-medium rounded-lg">Payer</button>
@@ -63,7 +63,7 @@ export default function ReglementFournisseurModal({ filialeId, fournisseur, onCl
         </div>
         <FormField label="Référence (n° chèque, virement…)"><input {...register('reference')} className={inputClass} /></FormField>
         {caisse && (caisse.solde_actuel ?? 0) < montant && <p className="text-sm text-orange-700">Attention : le solde de la caisse ({formaterFcfa(caisse.solde_actuel)}) est inférieur au montant.</p>}
-        <p className="text-sm text-neutral-600">Dette après paiement : <span className="font-mono font-semibold">{formaterFcfa(fournisseur.solde_actuel - montant)}</span></p>
+        <p className="text-sm text-neutral-600">Solde après paiement : <span className={`font-mono font-semibold ${fournisseur.solde_actuel - montant < 0 ? 'text-blue-700' : ''}`}>{formaterSolde(fournisseur.solde_actuel - montant, 'fournisseur')}</span></p>
       </form>
     </Modal>
   );

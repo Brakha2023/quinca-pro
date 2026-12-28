@@ -68,8 +68,17 @@ export function feuillesAImprimer(sortie: SortiePapier): Feuille[] {
  */
 export function sortieParDefaut(format: FormatImpression, avecLivraison: boolean): SortiePapier {
   if (format === 'TICKET') return 'TICKET';
-  return avecLivraison ? 'FACTURE_BL' : 'FACTURE';
+  return sortieFactures(avecLivraison);
 }
+
+/**
+ * La liasse de factures : deux exemplaires, et le bon de livraison quand la
+ * marchandise ne part pas avec le client. C'est ce que tire l'encaissement
+ * d'un geste (F8), quel que soit le réglage du poste : ce raccourci est fait
+ * pour la vente qui veut sa facture.
+ */
+export const sortieFactures = (avecLivraison: boolean): SortiePapier =>
+  avecLivraison ? 'FACTURE_BL' : 'FACTURE';
 
 /** Ligne telle qu'elle s'imprime sur le bon : la marchandise, pas l'argent. */
 export interface LigneBonLivraison {

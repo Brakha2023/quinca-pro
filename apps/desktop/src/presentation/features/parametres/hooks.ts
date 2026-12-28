@@ -132,9 +132,14 @@ export function useEntreprises() {
  * Fiche dont un document tire son en-tête — voir `ENTREPRISE_DOCUMENT_QUERY`.
  * Distincte de `useEntreprise` : celle-ci ne rend jamais rien quand le poste a
  * au moins une filiale, pour qu'une pièce ne sorte jamais sans papier à en-tête.
+ *
+ * `enAttente` dit que la fiche n'est pas encore lue : une feuille montée à
+ * l'instant de l'impression n'a d'abord ni logo ni adresse. La feuille le
+ * signale (`data-entete`) et `imprimerQuandPret` attend qu'elle soit complète.
  */
 export function useEntrepriseDocument(filialeId: string | null) {
   const cle = filialeId ?? '';
-  const { data } = useQuery<ParametresFilialeRow>(ENTREPRISE_DOCUMENT_QUERY, [cle, cle, cle]);
-  return useMemo<Entreprise | null>(() => (data[0] ? entrepriseFromRow(data[0]) : null), [data]);
+  const { data, isLoading } = useQuery<ParametresFilialeRow>(ENTREPRISE_DOCUMENT_QUERY, [cle, cle, cle]);
+  const entreprise = useMemo<Entreprise | null>(() => (data[0] ? entrepriseFromRow(data[0]) : null), [data]);
+  return { entreprise, enAttente: isLoading };
 }

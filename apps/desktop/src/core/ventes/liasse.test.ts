@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COPIES_FACTURE, feuillesAImprimer, lignesBonLivraison, recapBonLivraison, sortieParDefaut,
+  COPIES_FACTURE, feuillesAImprimer, lignesBonLivraison, recapBonLivraison, sortieFactures, sortieParDefaut,
 } from './liasse';
 import type { LignePanier } from './panier';
 
@@ -43,6 +43,13 @@ describe('sortieParDefaut', () => {
   // Un poste réglé sur le ticket garde son ticket : le bon s'imprime d'un clic.
   it('ne force pas l’A4 sur un poste à ticket', () => {
     expect(sortieParDefaut('TICKET', true)).toBe('TICKET');
+  });
+});
+
+describe('sortieFactures', () => {
+  it('tire les factures, et le bon quand la marchandise est livrée', () => {
+    expect(sortieFactures(false)).toBe('FACTURE');
+    expect(sortieFactures(true)).toBe('FACTURE_BL');
   });
 });
 

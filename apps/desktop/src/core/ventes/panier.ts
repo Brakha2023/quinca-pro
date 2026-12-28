@@ -109,3 +109,32 @@ export function ajouterAuPanier(lignes: LignePanier[], nouvelle: LignePanier): L
   if (!existante) return [...lignes, nouvelle];
   return lignes.map((l) => (l.article_id === nouvelle.article_id ? { ...l, quantite: l.quantite + nouvelle.quantite } : l));
 }
+
+/**
+ * Une quantité tapée au comptoir.
+ *
+ * La virgule vaut le point — on vend « 1,5 » kg de pointes —, et un champ vidé
+ * vaut zéro : le caissier efface pour retaper, il ne retire pas l'article. Une
+ * ligne ne quitte le ticket que par sa corbeille (voir `pos.store`).
+ *
+ * Rend `null` pour ce qui n'est pas une quantité (lettres, nombre négatif) :
+ * le champ garde alors la frappe, et le ticket la dernière quantité lisible.
+ */
+export function lireQuantite(texte: string): number | null {
+  const propre = texte.replace(/\s/g, '').replace(',', '.');
+  if (propre === '' || propre === '.') return 0;
+  const quantite = Number(propre);
+  return Number.isFinite(quantite) && quantite >= 0 ? quantite : null;
+}
+
+/** Une quantité telle qu'elle s'affiche dans le champ : « 1,5 », pas « 1.5 ». */
+export const formaterQuantite = (quantite: number): string =>
+  quantite.toLocaleString('fr-FR', { maximumFractionDigits: 3, useGrouping: false });
+
+/**
+ * Une ligne est restée à zéro. Le ticket ne s'encaisse pas et ne se met pas de
+ * côté tant qu'elle n'est pas corrigée ou retirée : la vente la refuserait
+ * (`preparerVente`), et le brouillon l'oublierait à la reprise, sans un mot.
+ */
+export const aUneLigneSansQuantite = (lignes: readonly LignePanier[]): boolean =>
+  lignes.some((l) => !(l.quantite > 0));

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { PrinterIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import Bouton from '../../components/ui/Bouton';
 import CorpsDocument from './CorpsDocument';
+import { imprimerQuandPret } from './imprimer';
 
 interface Props {
   titre: string;
@@ -33,7 +34,7 @@ export default function DocumentImprimable({ titre, filiale, nature, paysage, on
       <div className="apercu-barre">
         <span>{titre}</span>
         <div>
-          <Bouton onClick={() => window.print()} icone={PrinterIcon} className="apercu-bouton apercu-bouton-primaire">Imprimer</Bouton>
+          <Bouton onClick={() => imprimerQuandPret()} icone={PrinterIcon} className="apercu-bouton apercu-bouton-primaire">Imprimer</Bouton>
           <button type="button" onClick={onClose} className="apercu-bouton" aria-label="Fermer l'aperçu"><XMarkIcon className="w-4 h-4" /> Fermer</button>
         </div>
       </div>

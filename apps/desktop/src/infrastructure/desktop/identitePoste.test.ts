@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { codePoste, numeroCourt, numeroPiece } from './identitePoste';
 
 const CLE = 'quinca-poste';
@@ -43,6 +43,30 @@ describe('codePoste', () => {
     globalThis.localStorage.setItem(CLE_HERITEE, 'K7Q');
     expect(codePoste()).toBe('K7Q');
     expect(numeroCourt('VNT')).toBe('VNT-K7Q-000001');
+  });
+
+  it('ne reprend l’ancienne clé qu’une fois : elle s’efface, l’identité écrite', () => {
+    globalThis.localStorage.setItem(CLE_HERITEE, 'K7Q');
+    expect(codePoste()).toBe('K7Q');
+    expect(retenue()).toEqual({ code: 'K7Q', sequences: {} });
+    expect(globalThis.localStorage.getItem(CLE_HERITEE)).toBeNull();
+  });
+
+  /*
+   * Les réglages de caisse partageaient cette clé et l'écrasaient. Reprendre
+   * alors l'ancien code, compteurs à zéro, réimprimerait des numéros courts
+   * déjà remis à des clients : c'est un code neuf qu'il faut.
+   */
+  it('ne retombe pas sur l’ancien code quand l’entrée a été écrasée', async () => {
+    globalThis.localStorage.setItem(CLE_HERITEE, 'K7Q');
+    globalThis.localStorage.setItem(CLE, JSON.stringify({ state: { parFiliale: {}, format: 'TICKET' }, version: 0 }));
+    // Un démarrage : le module repart sans l'identité gardée en mémoire par les essais précédents.
+    vi.resetModules();
+    const { codePoste: codeAuDemarrage } = await import('./identitePoste');
+    const code = codeAuDemarrage();
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{3}$/);
+    expect(code).not.toBe('K7Q');
+    expect(retenue()).toEqual({ code, sequences: {} });
   });
 
   it('remplace un code altéré au lieu de numéroter avec', () => {

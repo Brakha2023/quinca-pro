@@ -14,12 +14,40 @@ const pagesImprimees = async (page) => {
   return (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
 };
 
+/**
+ * Deux logos d'un pixel, de vraies images que le navigateur décode : le
+ * couleur pour la facture, le noir et blanc pour le ticket de la thermique.
+ */
+const LOGO_COULEUR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const LOGO_NOIR_BLANC = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+/**
+ * Remplace la boîte d'impression par un témoin qui note, **à l'instant où
+ * elle s'ouvrirait**, ce que porte la zone : sa classe, et l'état de chaque
+ * logo — l'image doit être là et décodée, sinon le papier sort sans elle.
+ */
+const temoinImpression = (page) => page.evaluate(() => {
+  window.__impressions = [];
+  window.__logos = [];
+  window.print = () => {
+    const zone = document.querySelector('#zone-impression');
+    window.__impressions.push(zone?.className ?? '');
+    const feuilles = !zone ? 0 : zone.matches('.ticket') ? 1 : zone.querySelectorAll('.document').length;
+    const logos = zone ? [...zone.querySelectorAll('img[data-testid=document-logo], img[data-testid=ticket-logo]')] : [];
+    window.__logos.push({
+      feuilles, logos: logos.length, decodes: logos.filter((i) => i.complete && i.naturalWidth > 0).length,
+      enAttente: zone ? zone.querySelectorAll('[data-entete=attente]').length + (zone.matches('[data-entete=attente]') ? 1 : 0) : 0,
+      t: Math.round(performance.now()),
+    });
+  };
+});
+
 (async () => {
   const { browser, page, erreurs } = await ouvrirNavigateur();
   const { filialeId, userId } = await simulerSession(page);
 
   console.log('Repository (base locale)');
-  const r = await page.evaluate(async ({ F, U }) => {
+  const r = await page.evaluate(async ({ F, U, LOGO_COULEUR, LOGO_NOIR_BLANC }) => {
     const { db } = await import('/src/infrastructure/powersync/database.ts');
     const { VentesRepository } = await import('/src/infrastructure/powersync/repositories/VentesRepository.ts');
     const { StockRepository } = await import('/src/infrastructure/powersync/repositories/StockRepository.ts');
@@ -103,8 +131,8 @@ const pagesImprimees = async (page) => {
 
     const { calculerEmpreinte } = await import('/src/infrastructure/auth/empreinteLocale.ts');
     await db.execute(
-      "INSERT OR REPLACE INTO parametres_filiale (id, filiale_id, nom_commercial, pays, assujetti_tva, taux_tva, prix_saisis, devise, code_annulation) VALUES (?, ?, 'Filiale Abidjan', 'Côte d''Ivoire', 1, 18, 'TTC', 'XOF', ?)",
-      [crypto.randomUUID(), F, await calculerEmpreinte('A1B2C3')],
+      "INSERT OR REPLACE INTO parametres_filiale (id, filiale_id, nom_commercial, pays, assujetti_tva, taux_tva, prix_saisis, devise, code_annulation, logo_couleur, logo_noir_blanc) VALUES (?, ?, 'Filiale Abidjan', 'Côte d''Ivoire', 1, 18, 'TTC', 'XOF', ?, ?, ?)",
+      [crypto.randomUUID(), F, await calculerEmpreinte('A1B2C3'), LOGO_COULEUR, LOGO_NOIR_BLANC],
     );
     try { await ventes.annuler(annulationCtx, v2.id, 'Erreur de saisie', 'ZZZZZZ'); out.mauvaisCode = 'NON'; }
     catch (e) { out.mauvaisCode = e.message; }
@@ -140,7 +168,7 @@ const pagesImprimees = async (page) => {
     // milliseconde : le montant tranche, sinon l'ordre serait au hasard.
     out.treso = await db.getAll("SELECT type, categorie, montant FROM mouvements_tresorerie WHERE filiale_id = ? ORDER BY created_at, montant DESC", [F]);
     return out;
-  }, { F: filialeId, U: userId });
+  }, { F: filialeId, U: userId, LOGO_COULEUR, LOGO_NOIR_BLANC });
 
   verifier(/^C01-[A-HJ-NP-Z2-9]{3}-\d{8}-[A-HJ-NP-Z2-9]{6}$/.test(r.v1.numero) && r.v1.ttc === 59000 && r.v1.monnaie === 1000, `vente comptoir ${r.v1.numero} : 59 000 F, monnaie 1 000`);
   // L'argent reste au comptoir jusqu'à la validation : la caisse ne bouge pas
@@ -205,20 +233,115 @@ const pagesImprimees = async (page) => {
   await page.locator('input[type=search]').waitFor();
   verifier(true, 'poste configuré (caisse + dépôt mémorisés)');
 
-  await page.keyboard.press('F2');
-  await page.keyboard.type('cim');
-  await page.keyboard.press('Enter');
+  /*
+   * L'écran de vente ne montre plus les articles : ils s'ouvrent dans leur
+   * fenêtre (F2), qui reste ouverte tant qu'on choisit, ou entrent par leur
+   * code dans le champ de saisie, qui a le focus — la douchette y tape.
+   */
   const ticket = page.locator('[data-testid=ticket-lignes]');
-  await ticket.locator('text=Ciment 50kg').waitFor();
-  await page.locator('button:has-text("CIM-50")').click();
-  await ticket.locator('input[type=number][value="2"]').waitFor();
-  verifier(true, 'F2 + Entrée ajoute l’article, second clic cumule (qté 2)');
-
-  // La remise se saisit en francs, sur la vente entière : plus de pourcentage,
-  // et plus rien à ventiler article par article.
   const total = () => page.getByTestId('ticket-total').textContent();
   const attendreTotal = (attendu) => page.waitForFunction(
     (v) => document.querySelector('[data-testid=ticket-total]').textContent.replace(/[\s\u202f\u00a0]/g, '') === v, attendu);
+  const focusSurSaisie = () => page.evaluate(() => document.activeElement?.dataset.testid === 'saisie-code');
+  verifier((await page.locator('text=CIM-50').count()) === 0 && (await page.getByRole('option').count()) === 0,
+    'écran de vente : aucun article affiché d’office');
+  verifier(await focusSurSaisie(), 'écran de vente : le champ de saisie du code a le focus');
+
+  await page.keyboard.press('F2');
+  const fenetreArticles = page.getByRole('dialog', { name: 'Articles' });
+  await fenetreArticles.waitFor();
+  await fenetreArticles.getByRole('option', { name: /ROB-01/ }).waitFor();
+  verifier((await fenetreArticles.getByRole('option').count()) === 2, 'F2 : la fenêtre des articles s’ouvre sur tout le catalogue du dépôt');
+  await page.keyboard.type('cim');
+  await page.keyboard.press('Enter');
+  await ticket.locator('text=Ciment 50kg').waitFor();
+  verifier(await fenetreArticles.isVisible(), 'Entrée ajoute l’article en surbrillance, et la fenêtre reste ouverte pour le suivant');
+  await fenetreArticles.getByRole('option', { name: /CIM-50/ }).click();
+  const champQuantite = ticket.getByRole('textbox', { name: 'Quantité de Ciment 50kg' });
+  await page.waitForFunction(() => document.querySelector('[data-testid=ticket-lignes] input[aria-label="Quantité de Ciment 50kg"]')?.value === '2');
+  verifier((await texteDe(fenetreArticles.getByTestId('catalogue-resume'))).includes('Ajouté : Ciment 50kg (2 au ticket)')
+    && (await texteDe(fenetreArticles.getByRole('option', { name: /CIM-50/ }))).includes('×2'),
+  'F2 + Entrée ajoute l’article, un clic sur la ligne cumule (qté 2), et la fenêtre le dit');
+  await page.keyboard.press('Escape');
+  await fenetreArticles.waitFor({ state: 'detached' });
+  verifier(await focusSurSaisie(), 'Échap : retour au ticket, le focus revient à la saisie');
+
+  // Le code entier va droit au ticket ; un code qui désigne plusieurs articles ouvre la fenêtre sur eux.
+  await page.keyboard.type('rob-01');
+  await page.keyboard.press('Enter');
+  await ticket.locator('text=Robinet mitigeur').waitFor();
+  verifier((await page.getByRole('dialog', { name: 'Articles' }).count()) === 0 && (await page.getByTestId('saisie-code').inputValue()) === '',
+    'saisie d’un code exact : l’article va au ticket sans fenêtre, le champ se vide pour le suivant');
+  await page.getByRole('button', { name: 'Retirer Robinet mitigeur' }).click();
+  await ticket.locator('text=Robinet mitigeur').waitFor({ state: 'detached' });
+  await page.getByTestId('saisie-code').fill('i');
+  await page.getByTestId('saisie-code').press('Enter');
+  await fenetreArticles.waitFor();
+  await fenetreArticles.getByRole('option', { name: /ROB-01/ }).waitFor();
+  verifier((await fenetreArticles.getByRole('combobox', { name: 'Rechercher un article' }).inputValue()) === 'i'
+    && (await fenetreArticles.getByRole('option').count()) === 2,
+  'code ambigu : la fenêtre des articles s’ouvre sur la recherche, pour choisir');
+  await page.keyboard.press('Escape');
+  await fenetreArticles.waitFor({ state: 'detached' });
+  await attendreTotal('11800F');
+
+  /*
+   * Quantité à zéro : la ligne reste. Le caissier efface pour retaper, ou
+   * descend d'un cran de trop ; seule la corbeille retire l'article. Tant
+   * qu'elle est à zéro, rien ne s'encaisse ni ne se met de côté.
+   */
+  await champQuantite.fill('');
+  await page.getByTestId('ligne-a-zero').waitFor();
+  verifier((await champQuantite.inputValue()) === '', 'quantité effacée : le champ reste vide pendant la frappe, sans « 0 » à effacer');
+  verifier((await ticket.locator('text=Ciment 50kg').count()) === 1, 'quantité à zéro : la ligne reste au ticket');
+  verifier(await page.getByRole('button', { name: 'ENCAISSER (F11)' }).isDisabled()
+    && await page.getByTestId('encaisser-especes').isDisabled()
+    && await page.getByTestId('mettre-en-brouillon').isDisabled(),
+  'ligne à zéro : encaisser, espèces et brouillon sont fermés');
+  await page.keyboard.press('F11');
+  await page.locator('[aria-live] > div', { hasText: 'Une ligne est à zéro' }).first().waitFor();
+  verifier((await page.getByRole('dialog', { name: 'Encaissement' }).count()) === 0, 'F11 sur une ligne à zéro : rien ne s’ouvre, et l’écran dit pourquoi');
+  await champQuantite.fill('1,5');
+  await attendreTotal('8850F');
+  verifier(true, 'quantité décimale tapée à la virgule : 1,5 × 5 900 = 8 850 F');
+  await champQuantite.fill('2');
+  await attendreTotal('11800F');
+  await page.locator('[data-testid=ligne-a-zero]').waitFor({ state: 'detached' });
+  verifier(true, 'quantité retapée : la ligne repart, le ticket redevient encaissable');
+
+  /*
+   * Changer de dépôt sans rouvrir les réglages du poste : la caisse ne bouge
+   * pas, le catalogue montre le stock du dépôt choisi.
+   */
+  await page.evaluate(async (F) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    const { DepotsRepository } = await import('/src/infrastructure/powersync/repositories/DepotsRepository.ts');
+    await new DepotsRepository(db).create(F, { code: 'DEP-02', nom: 'Magasin annexe', adresse: '', responsable: '' });
+  }, filialeId);
+  const reglagesAvant = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('quinca-reglages-poste')).state.parFiliale)[0]);
+  await page.getByTestId('choix-depot').click();
+  const menuDepot = page.getByRole('menu', { name: 'Dépôt de vente' });
+  await menuDepot.getByRole('menuitemradio', { name: /Magasin annexe/ }).waitFor();
+  verifier((await texteDe(menuDepot)).includes('Le ticket en cours sortira du dépôt choisi'), 'choix du dépôt : la fenêtre prévient que le ticket suivra');
+  verifier((await page.getByRole('dialog', { name: 'Réglages du poste de vente' }).count()) === 0, 'choix du dépôt : une petite fenêtre, pas les réglages du poste');
+  await menuDepot.getByRole('menuitemradio', { name: /Magasin annexe/ }).click();
+  await page.waitForFunction(() => document.querySelector('[data-testid=choix-depot]').textContent.includes('Magasin annexe'));
+  await page.getByTestId('ouvrir-articles').click();
+  await fenetreArticles.getByRole('option', { name: /CIM-50/ }).filter({ hasText: 'Rupture' }).waitFor();
+  verifier((await texteDe(fenetreArticles)).includes('Stock du dépôt Magasin annexe'), 'la fenêtre des articles montre le stock du dépôt choisi');
+  await page.keyboard.press('Escape');
+  await fenetreArticles.waitFor({ state: 'detached' });
+  const reglagesApres = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('quinca-reglages-poste')).state.parFiliale)[0]);
+  verifier(reglagesApres.caisseId === reglagesAvant.caisseId && reglagesApres.depotId !== reglagesAvant.depotId,
+    'dépôt changé : le catalogue montre son stock, la caisse du poste n’a pas bougé');
+  verifier((await page.textContent('[data-testid=ticket-total]')).replace(/[\s\u202f\u00a0]/g, '') === '11800F', 'dépôt changé : le ticket en cours est intact');
+  await page.getByTestId('choix-depot').click();
+  await menuDepot.getByRole('menuitemradio', { name: /Dépôt principal/ }).click();
+  await page.waitForFunction(() => document.querySelector('[data-testid=choix-depot]').textContent.includes('Dépôt principal'));
+  verifier(true, 'et on revient au dépôt principal d’un clic');
+
+  // La remise se saisit en francs, sur la vente entière : plus de pourcentage,
+  // et plus rien à ventiler article par article.
 
   await page.getByTestId('remise-globale').fill('1000');
   await attendreTotal('10800F');
@@ -339,20 +462,26 @@ const pagesImprimees = async (page) => {
   await page.keyboard.press('F10');
   await page.locator('text=Panier vide').waitFor();
 
-  // On refait le ticket de la vente, que les assertions suivantes attendent.
+  // On refait le ticket de la vente, que les assertions suivantes attendent —
+  // et on l'encaisse sans quitter la fenêtre des articles : F11 y marche aussi.
   await page.keyboard.press('F2');
+  await fenetreArticles.waitFor();
   await page.keyboard.type('cim');
   await page.keyboard.press('Enter');
-  await page.locator('button:has-text("CIM-50")').click();
+  await fenetreArticles.getByRole('option', { name: /CIM-50/ }).click();
   await attendreTotal('11800F');
 
   await page.keyboard.press('F11');
   await page.getByRole('dialog', { name: 'Encaissement' }).waitFor();
+  verifier((await page.getByRole('dialog', { name: 'Articles' }).count()) === 0, 'F11 depuis la fenêtre des articles : elle cède la place à l’encaissement');
   await page.getByTestId('montant-percu').fill('12000');
   await page.getByRole('button', { name: 'Valider la vente' }).click();
   await page.getByRole('dialog', { name: 'Vente enregistrée' }).waitFor();
   verifier((await page.textContent('[role=dialog]')).includes('Rendu'), 'encaissement espèces avec rendu monnaie');
   verifier((await page.locator('#zone-impression.ticket').count()) === 1, 'ticket imprimable rendu (format du poste)');
+  await page.locator('#zone-impression.ticket img[data-testid=ticket-logo]').waitFor({ state: 'attached' });
+  verifier((await page.getAttribute('#zone-impression.ticket img[data-testid=ticket-logo]', 'src')) === LOGO_NOIR_BLANC,
+    'ticket 80 mm : le logo noir et blanc en tête, la thermique n’a pas de couleur');
 
   // Ce qui part sur le papier, et rien d'autre. Le ticket se rend dans une
   // zone à part, masquée à l'écran ; c'est la feuille de style d'impression
@@ -370,10 +499,20 @@ const pagesImprimees = async (page) => {
   verifier(surLePapier.dialogue === false, 'impression : la boîte « Vente enregistrée » non plus');
 
   // L'impression système est remplacée par un témoin : en test, aucune boîte d'impression ne doit s'ouvrir.
-  await page.evaluate(() => { window.__impressions = []; window.print = () => window.__impressions.push(document.querySelector('#zone-impression')?.className ?? ''); });
+  await temoinImpression(page);
   await page.getByTestId('imprimer-facture').click();
   const liasse = page.locator('#zone-impression.liasse');
   await liasse.waitFor({ state: 'attached' });
+  /*
+   * Le poste est réglé en ticket : la facture naît au clic. Sa fiche
+   * d'entreprise n'est pas encore lue à cet instant, ni son logo décodé ;
+   * imprimer aussitôt les perdait. L'impression doit les attendre.
+   */
+  await page.waitForFunction(() => window.__logos.length > 0);
+  const logosFacture = await page.evaluate(() => window.__logos[0]);
+  verifier(logosFacture.feuilles === 2 && logosFacture.logos === 2 && logosFacture.decodes === 2,
+    `facture choisie après la vente : chaque exemplaire part avec son logo, décodé (${JSON.stringify(logosFacture)})`);
+  verifier((await liasse.locator('img[data-testid=document-logo]').first().getAttribute('src')) === LOGO_COULEUR, 'facture A4 : le logo couleur');
   const facture = liasse.locator('.facture').first();
   const papier = await texteDe(facture);
   // La facture imprime le numéro **court** : c'est celui que le client emporte,
@@ -401,6 +540,11 @@ const pagesImprimees = async (page) => {
 
   await page.getByTestId('imprimer-facture_bl').click();
   await liasse.locator('[data-testid=bl-numero]').waitFor({ state: 'attached' });
+  // Le bon naît au clic : l'impression attend son en-tête, puis part.
+  await page.waitForFunction(() => window.__logos.length >= 2);
+  const logosBon = await page.evaluate(() => window.__logos[1]);
+  verifier(logosBon.feuilles === 3 && logosBon.decodes === 3 && logosBon.enAttente === 0,
+    `facture ×2 + bon : les trois feuilles partent complètes, logo compris (${JSON.stringify(logosBon)})`);
   verifier((await liasse.locator('.document').count()) === 3 && (await liasse.locator('.facture').count()) === 2,
     'facture ×2 + bon de livraison : trois feuilles, le bon en dernier');
   const bon = await texteDe(liasse.locator('.document').last());
@@ -418,6 +562,8 @@ const pagesImprimees = async (page) => {
 
   await page.getByTestId('imprimer-ticket').click();
   await page.locator('#zone-impression.ticket').waitFor({ state: 'attached' });
+  // L'impression attend que la feuille soit complète : elle part un instant après le clic.
+  await page.waitForFunction(() => window.__impressions.length >= 3);
   const impressions = await page.evaluate(() => window.__impressions);
   verifier(impressions.length === 3 && impressions[0].includes('liasse') && impressions[2].includes('ticket'), 'chaque choix part bien à l’impression');
 
@@ -487,7 +633,7 @@ const pagesImprimees = async (page) => {
   verifier(true, 'détail du ticket avec ses lignes');
 
   // Réédition de la facture d'une vente déjà enregistrée.
-  await page.evaluate(() => { window.__impressions = []; window.print = () => window.__impressions.push('ok'); });
+  await temoinImpression(page);
   await page.getByTestId('reimprimer-facture-a4').click();
   const reedition = page.locator('#zone-impression .facture');
   await reedition.waitFor({ state: 'attached' });
@@ -495,7 +641,10 @@ const pagesImprimees = async (page) => {
   verifier(papierRee.includes('Ciment 50kg') && papierRee.includes('Dépôt principal'), 'réédition : lignes et dépôt de la vente stockée');
   verifier((await reedition.locator('[data-testid=facture-net]').textContent()).replace(/\s+/g, ' ') === '11 800', 'réédition : mêmes montants que l’originale');
   verifier((await reedition.locator('[data-testid=facture-mention]').count()) === 0, 'réédition : aucune mention sur une vente valide');
-  verifier((await page.evaluate(() => window.__impressions.length)) === 1, 'réédition : document envoyé à l’impression');
+  await page.waitForFunction(() => window.__impressions.length > 0);
+  const logosReedition = await page.evaluate(() => window.__logos);
+  verifier(logosReedition.length === 1, 'réédition : document envoyé à l’impression');
+  verifier(logosReedition[0].logos === 1 && logosReedition[0].decodes === 1, `réédition : la facture ressort avec son logo (${JSON.stringify(logosReedition[0])})`);
 
   // Annulation depuis l'interface : motif, puis le code que le gérant dicte.
   const enAttenteAvant = await page.locator('tbody tr', { hasText: 'En attente' }).count();
@@ -514,16 +663,18 @@ const pagesImprimees = async (page) => {
   verifier((await page.locator('tbody tr', { hasText: 'En attente' }).count()) === enAttenteAvant - 1, 'annulation UI : avec le bon code, le ticket passe en Annulée');
 
   await page.locator('tbody tr').first().getByTitle('Détail').click();
-  await page.evaluate(() => { window.print = () => {}; });
+  await temoinImpression(page);
   await page.getByTestId('reimprimer-facture-a4').click();
   await page.locator('#zone-impression .facture [data-testid=facture-mention]').waitFor({ state: 'attached' });
   verifier((await page.locator('[data-testid=facture-mention]').textContent()) === 'FACTURE ANNULÉE', 'réédition : une vente annulée ne ressort pas muette');
+  await page.waitForFunction(() => window.__impressions.length > 0);
   await page.keyboard.press('Escape');
 
   // Seconde vente rapide, puis validation de journée via la boîte de confirmation applicative.
   await page.goto(`${BASE_URL}/#/pos`);
   await page.locator('input[type=search]').waitFor();
-  await page.keyboard.press('F2');
+  // La douchette tape le code dans le champ de saisie, qui a le focus, puis Entrée.
+  await page.waitForFunction(() => document.activeElement?.dataset.testid === 'saisie-code');
   await page.keyboard.type('CIM-50');
   await page.keyboard.press('Enter');
   await ticket.locator('text=Ciment 50kg').waitFor();
@@ -539,7 +690,7 @@ const pagesImprimees = async (page) => {
   await page.getByRole('dialog', { name: 'Encaissement' }).waitFor();
   await page.getByRole('button', { name: 'Valider la vente' }).click();
   await page.getByRole('dialog', { name: 'Vente enregistrée' }).waitFor();
-  await page.evaluate(() => { window.print = () => {}; });
+  await temoinImpression(page);
   await page.getByTestId('imprimer-facture_bl').click();
   const bonLivre = page.locator('#zone-impression.liasse .document').last();
   await bonLivre.locator('[data-testid=bl-livraison]').waitFor({ state: 'attached' });
@@ -548,7 +699,57 @@ const pagesImprimees = async (page) => {
   verifier(tournee.includes('Bon n°') && /^LIV-[A-HJ-NP-Z2-9]{3}-\d{6}$/.test(numeroBon),
     `bon de livraison : son propre numéro court quand une livraison a été créée (${numeroBon})`);
   verifier(tournee.includes('Riviera 3') && tournee.includes('Yao') && tournee.includes('4521 CI'), 'bon de livraison : adresse, chauffeur et véhicule de la tournée');
+  await page.waitForFunction(() => window.__impressions.length > 0);
   await page.keyboard.press('Escape');
+
+  /*
+   * Échap aussitôt après le clic : la feuille se ferme pendant que
+   * l'impression l'attend. Rien ne doit partir — sans zone d'impression,
+   * c'est l'écran de l'application qui sortirait sur le papier.
+   */
+  await page.goto(`${BASE_URL}/#/ventes`);
+  await page.locator('tbody tr').first().getByTitle('Détail').click();
+  await temoinImpression(page);
+  // Le clic et Échap dans la même tâche : la feuille se ferme forcément avant d'être prête.
+  await page.evaluate(() => {
+    document.querySelector('[data-testid=reimprimer-facture-a4]').click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  await page.getByRole('dialog').first().waitFor({ state: 'detached' });
+  await page.waitForTimeout(500);
+  verifier((await page.evaluate(() => window.__impressions.length)) === 0, 'feuille fermée avant d’être prête : rien ne part à l’impression');
+  await page.goto(`${BASE_URL}/#/pos`);
+  await page.locator('input[type=search]').waitFor();
+
+  /*
+   * F8 : la vente en espèces d'un geste. Elle part au compte juste, et les
+   * factures sortent d'elles-mêmes — sur ce poste réglé en ticket, justement :
+   * le raccourci est fait pour la vente qui veut sa facture.
+   */
+  await page.locator('text=Panier vide').waitFor();
+  await temoinImpression(page);
+  await page.keyboard.press('F2');
+  await fenetreArticles.waitFor();
+  await page.keyboard.type('CIM-50');
+  await page.keyboard.press('Enter');
+  await ticket.locator('text=Ciment 50kg').waitFor();
+  // F8 depuis la fenêtre des articles : on a choisi, on encaisse.
+  await page.keyboard.press('F8');
+  const venteDirecte = page.getByRole('dialog', { name: 'Vente enregistrée' });
+  await venteDirecte.waitFor();
+  await page.waitForFunction(() => window.__impressions.length > 0);
+  const directe = await page.evaluate(() => window.__impressions);
+  verifier(directe.length === 1 && directe[0].includes('liasse'), `F8 : une seule impression, partie sans clic (${JSON.stringify(directe)})`);
+  const logosDirects = await page.evaluate(() => window.__logos[0]);
+  verifier(logosDirects.feuilles === 2 && logosDirects.decodes === 2, `F8 : les deux factures partent avec leur logo (${JSON.stringify(logosDirects)})`);
+  const liasseDirecte = page.locator('#zone-impression.liasse');
+  verifier((await liasseDirecte.locator('.facture').count()) === 2 && (await liasseDirecte.locator('[data-testid=bl-numero]').count()) === 0,
+    'F8 : facture ×2, sans bon de livraison quand rien n’est livré');
+  verifier((await texteDe(venteDirecte)).includes('Espèces') && !(await texteDe(venteDirecte)).includes('Rendu'), 'F8 : vente en espèces au compte juste');
+  verifier((await liasseDirecte.locator('[data-testid=facture-paye]').first().textContent()).replace(/\s+/g, ' ') === '5 900', 'F8 : la facture porte le montant payé');
+  await page.keyboard.press('Escape');
+  await page.locator('text=Panier vide').waitFor();
+  verifier(true, 'F8 : le comptoir est libre pour le client suivant');
   await page.goto(`${BASE_URL}/#/ventes`);
   await page.locator('tbody tr', { hasText: 'En attente' }).first().waitFor();
   await page.locator('thead input[type=checkbox]').check();

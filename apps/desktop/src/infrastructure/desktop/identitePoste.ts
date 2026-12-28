@@ -38,34 +38,58 @@ function stockage(): Storage | null {
 }
 
 function lire(magasin: Storage | null): IdentitePoste | null {
-  try {
-    const brut = magasin?.getItem(CLE);
-    if (brut) {
-      const valeur = JSON.parse(brut) as Partial<IdentitePoste>;
+  const brut = magasin?.getItem(CLE) ?? null;
+  if (brut !== null) {
+    /*
+     * L'entrée existe mais ne dit plus rien de lisible — JSON tronqué, code
+     * altéré, ou les réglages de caisse qui l'ont longtemps écrasée (ils
+     * partageaient la clé, voir `poste.store`). Le poste a pu numéroter sous un
+     * code qu'on ne connaît plus : on n'en reprend aucun, pas même l'ancienne
+     * clé, et un code neuf ouvre un espace de numéros neuf.
+     */
+    try {
+      const valeur = JSON.parse(brut) as Partial<IdentitePoste> | null;
       const code = codePosteValide(valeur?.code);
-      if (code) {
-        const sequences = valeur.sequences;
-        return {
-          code,
-          // Un compteur illisible ne doit pas emporter le code avec lui : on
-          // repart des compteurs vides, le code — qui porte l'unicité — reste.
-          sequences: sequences && typeof sequences === 'object' ? { ...sequences } : {},
-        };
-      }
+      if (!code) return null;
+      const sequences = valeur?.sequences;
+      return {
+        code,
+        // Un compteur illisible ne doit pas emporter le code avec lui : on
+        // repart des compteurs vides, le code — qui porte l'unicité — reste.
+        sequences: sequences && typeof sequences === 'object' ? { ...sequences } : {},
+      };
+    } catch {
+      return null;
     }
-  } catch {
-    // Entrée illisible (JSON tronqué) : traitée comme absente.
   }
-  // Poste d'avant les numéros courts : il garde son code, et commence à compter.
+  /*
+   * Poste d'avant les numéros courts : il garde son code, et commence à
+   * compter. Une seule fois — l'ancienne clé s'efface dès l'identité écrite,
+   * sinon un effacement de l'entrée la ferait relire, compteurs à zéro, et
+   * rééditer des numéros courts déjà donnés.
+   */
   const herite = codePosteValide(magasin?.getItem(CLE_HERITEE));
-  return herite ? { code: herite, sequences: {} } : null;
+  if (!herite) return null;
+  const reprise: IdentitePoste = { code: herite, sequences: {} };
+  if (ecrire(magasin, reprise)) {
+    try {
+      magasin?.removeItem(CLE_HERITEE);
+    } catch {
+      // Effacement refusé : l'entrée écrite passe de toute façon devant.
+    }
+  }
+  return reprise;
 }
 
-function ecrire(magasin: Storage | null, identite: IdentitePoste): void {
+/** Écrit l'identité ; faux quand le stockage la refuse. */
+function ecrire(magasin: Storage | null, identite: IdentitePoste): boolean {
+  if (!magasin) return false;
   try {
-    magasin?.setItem(CLE, JSON.stringify(identite));
+    magasin.setItem(CLE, JSON.stringify(identite));
+    return true;
   } catch {
     // Stockage en lecture seule : l'identité vaut pour cette session seulement.
+    return false;
   }
 }
 

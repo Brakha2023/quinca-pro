@@ -45,12 +45,16 @@ export function catalogueQuery(filialeId: string | null, depotId: string | null,
   if (filtres.familleId) { conditions.push('a.famille_id = ?'); params.push(filtres.familleId); }
   const q = filtres.recherche?.trim();
   if (q) { conditions.push('(a.code LIKE ? OR a.designation LIKE ?)'); params.push(`%${q}%`, `%${q}%`); }
+  // Le code tapé ou douchetté en entier passe en tête : c'est lui qu'Entrée
+  // ajoute au ticket, et non le premier article dans l'ordre alphabétique.
+  const ordre = q ? 'UPPER(a.code) = UPPER(?) DESC, a.designation' : 'a.designation';
+  if (q) params.push(q);
   return {
     sql: `SELECT a.*, COALESCE(s.quantite_disponible, 0) AS stock_disponible
           FROM articles a
           LEFT JOIN stocks s ON s.article_id = a.id AND s.depot_id = ?
           WHERE ${conditions.join(' AND ')}
-          ORDER BY a.designation
+          ORDER BY ${ordre}
           LIMIT 200`,
     params,
   };

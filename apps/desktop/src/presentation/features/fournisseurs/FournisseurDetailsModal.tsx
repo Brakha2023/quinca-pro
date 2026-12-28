@@ -4,7 +4,7 @@ import Bouton from '../../components/ui/Bouton';
 import { LIBELLES_TYPE_REGLEMENT } from '../../../core/clients';
 import { LIBELLES_STATUT_COMMANDE, estFacturable } from '../../../core/fournisseurs';
 import Modal from '../../components/ui/Modal';
-import { formaterFcfa, formaterDate } from '../../hooks/useFormatage';
+import { formaterFcfa, formaterDate, formaterSolde, tonSolde } from '../../hooks/useFormatage';
 import AchatModal from './AchatModal';
 import { FactureAchatImprimable } from './FactureAchatDocument';
 import FournisseurFormModal from './FournisseurFormModal';
@@ -35,10 +35,10 @@ export default function FournisseurDetailsModal({ filialeId, filiale, fournisseu
       }>
         <div className="space-y-6">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Kpi label="Dette d'ouverture" value={formaterFcfa(fournisseur.solde_initial)} />
+            <Kpi label="Solde d'ouverture" value={formaterSolde(fournisseur.solde_initial, 'fournisseur')} />
             <Kpi label="Cumul achats" value={formaterFcfa(fournisseur.cumul_factures)} />
             <Kpi label="Cumul règlements" value={formaterFcfa(fournisseur.cumul_reglements)} tone="text-green-700" />
-            <Kpi label="Dette actuelle" value={formaterFcfa(fournisseur.solde_actuel)} tone={fournisseur.solde_actuel > 0 ? 'text-red-600' : 'text-green-700'} />
+            <Kpi label="Solde actuel" value={formaterSolde(fournisseur.solde_actuel, 'fournisseur')} tone={tonSolde(fournisseur.solde_actuel)} />
           </div>
           <section>
             <h4 className="text-sm font-semibold text-neutral-800 mb-2">Achats ({achats.length})</h4>

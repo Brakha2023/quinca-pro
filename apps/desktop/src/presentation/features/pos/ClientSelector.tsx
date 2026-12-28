@@ -5,7 +5,7 @@ import { useFilialeCourante } from '../../auth/useFilialeCourante';
 import ClientFormModal from '../clients/ClientFormModal';
 import { STATUT_CREDIT_STYLE } from '../clients/ClientDetailsModal';
 import { useClients } from '../clients/hooks';
-import { formaterFcfa } from '../../hooks/useFormatage';
+import { formaterSolde, tonSolde } from '../../hooks/useFormatage';
 import { usePOSStore } from '../../stores/pos.store';
 
 interface ClientSelectorProps {
@@ -66,8 +66,8 @@ export default function ClientSelector({ onClose }: ClientSelectorProps) {
                     <p className="text-sm text-neutral-500">{client.code} • {client.mobile || '—'}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs text-neutral-500">Créance</p>
-                    <p className={`font-bold font-mono ${client.solde_actuel > 0 ? 'text-red-600' : 'text-green-600'}`}>{formaterFcfa(client.solde_actuel)}</p>
+                    <p className="text-xs text-neutral-500">Solde</p>
+                    <p className={`font-bold font-mono whitespace-nowrap ${tonSolde(client.solde_actuel)}`}>{formaterSolde(client.solde_actuel, 'client')}</p>
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${st.cls}`}>{st.label}</span>
                   </div>
                 </button>

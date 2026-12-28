@@ -18,15 +18,11 @@ interface POSState {
    * qu'un homme a décidé devant le client ne se fait pas écraser par un calcul.
    */
   remiseAuto: boolean;
-  familleId: string;
-  recherche: string;
   /** Proforma en cours de facturation (n° affiché, passe FACTUREE à l'encaissement). */
   proforma: { id: string; numero: string } | null;
 
   setClient: (client: Client | null) => void;
   setRemise: (montant: number) => void;
-  setFamilleId: (id: string) => void;
-  setRecherche: (recherche: string) => void;
 
   ajouterArticle: (article: Article, quantite?: number, prixVip?: boolean) => void;
   modifierQuantite: (articleId: string, quantite: number) => void;
@@ -44,8 +40,6 @@ export const usePOSStore = create<POSState>((set, get) => ({
   client: null,
   remise: 0,
   remiseAuto: true,
-  familleId: '',
-  recherche: '',
   proforma: null,
 
   // Choisir un client en compte applique d'office sa remise commerciale,
@@ -57,9 +51,6 @@ export const usePOSStore = create<POSState>((set, get) => ({
   }),
 
   setRemise: (montant) => set({ remise: Math.max(Math.round(montant), 0), remiseAuto: false }),
-
-  setFamilleId: (familleId) => set({ familleId }),
-  setRecherche: (recherche) => set({ recherche }),
 
   ajouterArticle: (article, quantite = 1, prixVip = false) =>
     set((s) => {
@@ -76,13 +67,19 @@ export const usePOSStore = create<POSState>((set, get) => ({
       return { lignes, remise: s.remiseAuto && s.client ? remiseCommerciale(lignes, s.client.remise_percent) : s.remise };
     }),
 
-  modifierQuantite: (articleId, quantite) => {
-    if (quantite <= 0) { get().supprimerLigne(articleId); return; }
+  /*
+   * Zéro ne retire pas la ligne : le caissier efface la quantité pour en
+   * retaper une autre, ou descend d'un cran de trop au « − ». Retirer
+   * l'article à ce moment-là lui ferait le rechercher et le rajouter. Seule la
+   * corbeille retire une ligne ; restée à zéro, elle bloque l'encaissement
+   * jusqu'à ce qu'on la corrige (voir `aUneLigneSansQuantite`).
+   */
+  modifierQuantite: (articleId, quantite) =>
     set((s) => {
-      const lignes = s.lignes.map((l) => (l.article_id === articleId ? { ...l, quantite } : l));
+      const q = Number.isFinite(quantite) ? Math.max(quantite, 0) : 0;
+      const lignes = s.lignes.map((l) => (l.article_id === articleId ? { ...l, quantite: q } : l));
       return { lignes, remise: s.remiseAuto && s.client ? remiseCommerciale(lignes, s.client.remise_percent) : s.remise };
-    });
-  },
+    }),
 
   supprimerLigne: (articleId) =>
     set((s) => {

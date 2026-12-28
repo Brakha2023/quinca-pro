@@ -2,7 +2,10 @@ import { Fragment } from 'react';
 import { createPortal } from 'react-dom';
 import { calculerLigne, LIBELLES_MODE_PAIEMENT, type LignePanier, type VentePreparee } from '../../../core/ventes';
 import type { Client } from '../../../core/clients';
+import { enteteDocument } from '../../../core/parametres';
+import { useFilialeCourante } from '../../auth/useFilialeCourante';
 import { formaterFcfa } from '../../hooks/useFormatage';
+import { useEntrepriseDocument } from '../parametres/hooks';
 
 interface Props {
   preparee: VentePreparee;
@@ -17,12 +20,21 @@ interface Props {
 /**
  * Ticket de caisse, rendu dans une zone dédiée qui seule est imprimée
  * (voir `@media print` dans index.css). Format 80 mm.
+ *
+ * Le logo suit le réglage du **Reçu de vente** (Paramètres → Entreprise) :
+ * en noir et blanc par défaut, la thermique n'a pas de couleur, donc le logo
+ * noir et blanc s'il a été chargé, sinon le logo d'en-tête ou le principal.
+ * Pas d'initiales à défaut de logo : le nom de la filiale suit juste dessous.
  */
 export default function TicketImprimable({ preparee, lignes, client, filiale, caisse, vendeur, date }: Props) {
   const t = preparee.totaux;
+  const { filialeId } = useFilialeCourante();
+  const { entreprise, enAttente } = useEntrepriseDocument(filialeId);
+  const { logo } = enteteDocument(entreprise, filiale, entreprise?.documents.recu_vente);
   return createPortal(
-    <div id="zone-impression" className="ticket">
+    <div id="zone-impression" className="ticket" data-entete={enAttente ? 'attente' : 'pret'}>
       <div className="ticket-entete">
+        {logo && <img src={logo} alt="" className="ticket-logo" data-testid="ticket-logo" />}
         <p className="ticket-titre">{filiale.nom}</p>
         {filiale.adresse && <p>{filiale.adresse}</p>}
         {filiale.telephone && <p>Tél. {filiale.telephone}</p>}

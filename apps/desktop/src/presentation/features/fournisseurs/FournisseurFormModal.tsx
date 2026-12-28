@@ -34,15 +34,19 @@ export default function FournisseurFormModal({ filialeId, fournisseur, onClose, 
   const repository = useRepository(FournisseursRepository);
   const notifier = useNotifier();
   const [onglet, setOnglet] = useState<Onglet>('identification');
+  // Comme chez les clients, le solde d'ouverture se saisit en valeur absolue
+  // avec son sens ; en base, une avance versée chez le fournisseur est négative.
+  const [sensSolde, setSensSolde] = useState<'DU' | 'AVANCE'>(fournisseur && fournisseur.solde_initial < 0 ? 'AVANCE' : 'DU');
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<FournisseurFormInput, unknown, FournisseurForm>({
     resolver: zodResolver(fournisseurFormSchema),
-    defaultValues: fournisseur ? fournisseurToFormInput(fournisseur) : FORM_VIDE,
+    defaultValues: fournisseur ? { ...fournisseurToFormInput(fournisseur), solde_initial: Math.abs(fournisseur.solde_initial) } : FORM_VIDE,
   });
   const cls = (c: keyof FournisseurFormInput) => `${inputClass} ${errors[c] ? inputErrorClass : ''}`;
   const nombre = (c: keyof FournisseurFormInput) => `${cls(c)} text-right font-mono`;
 
-  const onSubmit = async (form: FournisseurForm) => {
-    if (form.code && (await repository.codeExiste(filialeId, form.code, fournisseur?.id))) { setOnglet('identification'); setError('code', { message: 'Ce code existe déjà' }); return; }
+  const onSubmit = async (saisie: FournisseurForm) => {
+    if (saisie.code && (await repository.codeExiste(filialeId, saisie.code, fournisseur?.id))) { setOnglet('identification'); setError('code', { message: 'Ce code existe déjà' }); return; }
+    const form = { ...saisie, solde_initial: sensSolde === 'AVANCE' ? -Math.abs(saisie.solde_initial) : Math.abs(saisie.solde_initial) };
     try {
       let id = fournisseur?.id ?? '';
       if (fournisseur) { await repository.update(fournisseur.id, form); notifier('succes', `Fournisseur ${form.raison_sociale} modifié.`); }
@@ -100,9 +104,20 @@ export default function FournisseurFormModal({ filialeId, fournisseur, onClose, 
               <FormField label="Type d'articles" erreur={errors.type_article?.message}><input {...register('type_article')} className={cls('type_article')} /></FormField>
             </div>
           </fieldset>
-          <div className="grid grid-cols-4 gap-4">
-            <FormField label="Solde initial (dette d'ouverture)" erreur={errors.solde_initial?.message}><input type="number" step="1" {...register('solde_initial')} className={nombre('solde_initial')} /></FormField>
-            <FormField label="Date d'effet" erreur={errors.date_effet_solde?.message}><input type="date" {...register('date_effet_solde')} className={cls('date_effet_solde')} /></FormField>
+          <fieldset className="border border-neutral-200 rounded-lg p-3">
+            <legend className="px-1 text-xs font-medium text-neutral-600">Solde d'ouverture</legend>
+            <div className="grid grid-cols-3 gap-4">
+              <FormField label="Montant" erreur={errors.solde_initial?.message}><input type="number" step="1" min="0" {...register('solde_initial')} className={nombre('solde_initial')} /></FormField>
+              <FormField label="Sens">
+                <select value={sensSolde} onChange={(e) => setSensSolde(e.target.value as 'DU' | 'AVANCE')} className={inputClass} data-testid="sens-solde">
+                  <option value="DU">Montant dû (à payer)</option>
+                  <option value="AVANCE">Avance versée (avoir)</option>
+                </select>
+              </FormField>
+              <FormField label="Date d'effet" erreur={errors.date_effet_solde?.message}><input type="date" {...register('date_effet_solde')} className={cls('date_effet_solde')} /></FormField>
+            </div>
+          </fieldset>
+          <div className="grid grid-cols-2 gap-4">
             <FormField label="Période de règlement" erreur={errors.periode_reglement?.message}>
               <select {...register('periode_reglement')} className={cls('periode_reglement')}>
                 <option value="">— Non précisée —</option>

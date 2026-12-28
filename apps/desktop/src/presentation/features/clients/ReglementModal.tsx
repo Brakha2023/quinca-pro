@@ -7,7 +7,7 @@ import Modal from '../../components/ui/Modal';
 import FormField, { inputClass, inputErrorClass } from '../../components/ui/FormField';
 import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
 import { useRepository } from '../../hooks/useRepository';
-import { formaterFcfa } from '../../hooks/useFormatage';
+import { formaterFcfa, formaterSolde } from '../../hooks/useFormatage';
 import { useNotifier } from '../../notifications/useNotifier';
 import { useCaisses } from './hooks';
 
@@ -43,7 +43,7 @@ export default function ReglementModal({ filialeId, client, onClose }: Props) {
   return (
     <Modal
       titre={`Règlement — ${client.raison_sociale}`}
-      sousTitre={`Créance actuelle : ${formaterFcfa(client.solde_actuel)}`}
+      sousTitre={`Solde du compte : ${formaterSolde(client.solde_actuel, 'client')}`}
       largeur="max-w-lg"
       onClose={onClose}
       pied={
@@ -79,8 +79,8 @@ export default function ReglementModal({ filialeId, client, onClose }: Props) {
           <input {...register('reference')} className={cls('reference')} />
         </FormField>
         <p className="text-sm text-neutral-600">
-          Créance après règlement : <span className={`font-mono font-semibold ${client.solde_actuel - montant < 0 ? 'text-blue-700' : 'text-neutral-900'}`}>{formaterFcfa(client.solde_actuel - montant)}</span>
-          {client.solde_actuel - montant < 0 && <span className="text-xs text-blue-700 ml-2">(avoir : acompte utilisable sur les prochaines ventes)</span>}
+          Solde après règlement : <span className={`font-mono font-semibold ${client.solde_actuel - montant < 0 ? 'text-blue-700' : 'text-neutral-900'}`}>{formaterSolde(client.solde_actuel - montant, 'client')}</span>
+          {client.solde_actuel - montant < 0 && <span className="text-xs text-blue-700 ml-2">(acompte utilisable sur les prochaines ventes)</span>}
         </p>
       </form>
     </Modal>

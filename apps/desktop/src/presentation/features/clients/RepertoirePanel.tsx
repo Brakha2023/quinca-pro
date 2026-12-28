@@ -16,7 +16,7 @@ import { controleInlineClass, inputClass } from '../../components/ui/FormField';
 import { useConfirmation } from '../../confirmation/useConfirmation';
 import { usePermissions } from '../../auth/usePermissions';
 import { useRepository } from '../../hooks/useRepository';
-import { formaterFcfa } from '../../hooks/useFormatage';
+import { formaterFcfa, formaterSolde, tonSolde } from '../../hooks/useFormatage';
 import { useNotifier } from '../../notifications/useNotifier';
 import { cheminClients } from '../../pages/Clients/onglets';
 import ClientDetailsModal, { STATUT_CREDIT_STYLE } from './ClientDetailsModal';
@@ -162,10 +162,10 @@ export default function RepertoirePanel({ filialeId, filiale }: Props) {
                     <td className="px-3 py-2 text-sm font-medium text-neutral-900">{c.raison_sociale}{!c.est_actif && <span className="ml-2 text-xs text-neutral-500">(en sommeil)</span>}</td>
                     <td className="px-3 py-2 text-sm text-neutral-600">{c.mobile ?? c.telephone ?? '—'}</td>
                     <td className="px-3 py-2 text-sm text-neutral-600 max-w-[12rem] truncate" title={c.adresse ?? ''}>{c.adresse ?? '—'}</td>
-                    <td className="px-3 py-2 text-sm text-right font-mono text-neutral-600">{formaterFcfa(c.solde_initial)}</td>
+                    <td className="px-3 py-2 text-sm text-right font-mono text-neutral-600 whitespace-nowrap">{formaterSolde(c.solde_initial, 'client')}</td>
                     <td className="px-3 py-2 text-sm text-right font-mono text-neutral-600">{formaterFcfa(c.cumul_factures)}</td>
                     <td className="px-3 py-2 text-sm text-right font-mono text-green-700">{formaterFcfa(c.cumul_reglements)}</td>
-                    <td className={`px-3 py-2 text-sm text-right font-mono font-bold ${c.solde_actuel > 0 ? 'text-red-600' : c.solde_actuel < 0 ? 'text-blue-700' : 'text-green-700'}`}>{formaterFcfa(c.solde_actuel)}</td>
+                    <td className={`px-3 py-2 text-sm text-right font-mono font-bold whitespace-nowrap ${tonSolde(c.solde_actuel)}`}>{formaterSolde(c.solde_actuel, 'client')}</td>
                     <td className="px-3 py-2 text-sm text-right font-mono text-blue-700">{formaterFcfa(disponibiliteCredit(c))}</td>
                     <td className="px-3 py-2 text-sm text-right font-mono text-neutral-600">{formaterFcfa(c.plafond_credit)}</td>
                     <td className="px-3 py-2 text-center"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statut.cls}`}>{statut.label}</span></td>
@@ -192,10 +192,10 @@ export default function RepertoirePanel({ filialeId, filiale }: Props) {
               <tfoot className="bg-neutral-50 border-t border-neutral-200 text-sm font-semibold">
                 <tr>
                   <td colSpan={4} className="px-3 py-2 text-right">Totaux</td>
-                  <td className="px-3 py-2 text-right font-mono">{formaterFcfa(totaux.initial)}</td>
+                  <td className="px-3 py-2 text-right font-mono whitespace-nowrap">{formaterSolde(totaux.initial, 'client')}</td>
                   <td className="px-3 py-2 text-right font-mono">{formaterFcfa(totaux.factures)}</td>
                   <td className="px-3 py-2 text-right font-mono text-green-700">{formaterFcfa(totaux.reglements)}</td>
-                  <td className={`px-3 py-2 text-right font-mono ${totaux.solde > 0 ? 'text-red-600' : 'text-green-700'}`}>{formaterFcfa(totaux.solde)}</td>
+                  <td className={`px-3 py-2 text-right font-mono whitespace-nowrap ${tonSolde(totaux.solde)}`}>{formaterSolde(totaux.solde, 'client')}</td>
                   <td className="px-3 py-2 text-right font-mono text-blue-700">{formaterFcfa(totaux.disponibilite)}</td>
                   <td className="px-3 py-2 text-right font-mono">{formaterFcfa(totaux.plafond)}</td>
                   <td colSpan={2} />
@@ -221,13 +221,13 @@ export default function RepertoirePanel({ filialeId, filiale }: Props) {
             <thead><tr><th>Code</th><th>Raison sociale</th><th>Mobile</th><th>Solde initial</th><th>Facture</th><th>Règlement</th><th>Solde</th><th>Disponibilité</th><th>Plafond</th></tr></thead>
             <tbody>
               {clients.map((c) => (
-                <tr key={c.id}><td>{c.numero_compte ?? c.code}</td><td>{c.raison_sociale}</td><td>{c.mobile ?? c.telephone ?? ''}</td><td className="num">{formaterFcfa(c.solde_initial)}</td><td className="num">{formaterFcfa(c.cumul_factures)}</td><td className="num">{formaterFcfa(c.cumul_reglements)}</td><td className="num"><strong>{formaterFcfa(c.solde_actuel)}</strong></td><td className="num">{formaterFcfa(disponibiliteCredit(c))}</td><td className="num">{formaterFcfa(c.plafond_credit)}</td></tr>
+                <tr key={c.id}><td>{c.numero_compte ?? c.code}</td><td>{c.raison_sociale}</td><td>{c.mobile ?? c.telephone ?? ''}</td><td className="num">{formaterSolde(c.solde_initial, 'client')}</td><td className="num">{formaterFcfa(c.cumul_factures)}</td><td className="num">{formaterFcfa(c.cumul_reglements)}</td><td className="num"><strong>{formaterSolde(c.solde_actuel, 'client')}</strong></td><td className="num">{formaterFcfa(disponibiliteCredit(c))}</td><td className="num">{formaterFcfa(c.plafond_credit)}</td></tr>
               ))}
-              <tr><th colSpan={3}>Totaux</th><th className="num">{formaterFcfa(totaux.initial)}</th><th className="num">{formaterFcfa(totaux.factures)}</th><th className="num">{formaterFcfa(totaux.reglements)}</th><th className="num">{formaterFcfa(totaux.solde)}</th><th className="num">{formaterFcfa(totaux.disponibilite)}</th><th className="num">{formaterFcfa(totaux.plafond)}</th></tr>
+              <tr><th colSpan={3}>Totaux</th><th className="num">{formaterSolde(totaux.initial, 'client')}</th><th className="num">{formaterFcfa(totaux.factures)}</th><th className="num">{formaterFcfa(totaux.reglements)}</th><th className="num">{formaterSolde(totaux.solde, 'client')}</th><th className="num">{formaterFcfa(totaux.disponibilite)}</th><th className="num">{formaterFcfa(totaux.plafond)}</th></tr>
             </tbody>
             {/* Répété au bas de chaque page : une page détachée du reste doit
                 dire d'où elle sort. */}
-            <tfoot><tr><td colSpan={9} className="document-liste-pied">Situation des comptes clients · {filiale.nom}{groupe ? ` · groupe ${groupe}` : ''} · {clients.length} client(s) · solde {formaterFcfa(totaux.solde)} · arrêtée au {new Date().toLocaleDateString('fr-FR')}</td></tr></tfoot>
+            <tfoot><tr><td colSpan={9} className="document-liste-pied">Situation des comptes clients · {filiale.nom}{groupe ? ` · groupe ${groupe}` : ''} · {clients.length} client(s) · solde {formaterSolde(totaux.solde, 'client')} · arrêtée au {new Date().toLocaleDateString('fr-FR')}</td></tr></tfoot>
           </table>
         </DocumentImprimable>
       )}

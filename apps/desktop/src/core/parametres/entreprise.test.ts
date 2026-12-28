@@ -128,6 +128,13 @@ describe('en-tête des documents', () => {
     expect(enteteDocument(e, null, r).logo).toBe('data:image/png;base64,NB');
   });
 
+  it('le ticket de caisse livré prend le logo noir et blanc, à défaut le logo couleur', () => {
+    const recu = reglagesDocumentsParDefaut().recu_vente;
+    expect(enteteDocument(e, null, recu).logo).toBe('data:image/png;base64,NB');
+    const couleurSeul = entrepriseFromRow(ligne({ logo_couleur: 'data:image/png;base64,COUL' }));
+    expect(enteteDocument(couleurSeul, null, recu).logo).toBe('data:image/png;base64,COUL');
+  });
+
   it('sans logo en en-tête, n’en met aucun', () => {
     const r = { format: 'A4' as const, noir_blanc: false, logo_entete: false, logo_filigrane: false };
     expect(enteteDocument(e, null, r).logo).toBeNull();

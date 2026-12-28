@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { flushSync } from 'react-dom';
 import { ArrowUturnLeftIcon, DocumentTextIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
 import {
   LIBELLES_MODE_PAIEMENT, LIBELLES_STATUT_VENTE, avoirClient, lignesFactureDepuisVente,
   recapVenteEnregistree, venteModifiable, venteRouvrable,
 } from '../../../core/ventes';
 import type { ModePaiement, StatutVente } from '@quinca/shared-types';
+import { imprimerQuandPret } from '../../components/print/imprimer';
 import Bouton from '../../components/ui/Bouton';
 import type { VenteVueRow } from '../../../infrastructure/powersync/repositories/VentesRepository';
 import Modal from '../../components/ui/Modal';
@@ -90,10 +90,13 @@ export default function VenteDetailsModal({ vente, filialeId, peutValider, peutA
     }
   };
 
-  /** Réédition de la facture : le document doit être dans le DOM avant la boîte d'impression. */
+  /**
+   * Réédition de la facture : la feuille se monte à l'instant, on attend
+   * qu'elle ait son en-tête et son logo avant la boîte d'impression.
+   */
   const imprimerFacture = () => {
-    flushSync(() => setFacture(true));
-    window.print();
+    setFacture(true);
+    return imprimerQuandPret();
   };
 
   return (

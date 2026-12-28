@@ -1,4 +1,5 @@
 import FormField, { inputClass } from '../../components/ui/FormField';
+import { formaterSolde } from '../../hooks/useFormatage';
 import { useClients } from './hooks';
 
 /** Choix d'un client en compte de la filiale (sections Compte, Versements, Relance, Proforma). */
@@ -8,7 +9,7 @@ export default function SelectClient({ filialeId, value, onChange, label = 'Clie
     <FormField label={label} obligatoire={obligatoire}>
       <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass} data-testid="select-client">
         <option value="">{vide}</option>
-        {clients.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.raison_sociale}{c.solde_actuel !== 0 ? ` (${c.solde_actuel > 0 ? 'doit' : 'avoir'} ${Math.abs(c.solde_actuel).toLocaleString('fr-FR')} F)` : ''}</option>)}
+        {clients.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.raison_sociale}{Math.round(c.solde_actuel) !== 0 ? ` (${formaterSolde(c.solde_actuel, 'client')})` : ''}</option>)}
       </select>
     </FormField>
   );
