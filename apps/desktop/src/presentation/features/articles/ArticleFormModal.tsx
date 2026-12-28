@@ -9,6 +9,7 @@ import {
   type ArticleFormInput,
   type FamilleArticle,
 } from '../../../core/articles';
+import { usePermissions } from '../../auth/usePermissions';
 import { ArticlesRepository } from '../../../infrastructure/powersync/repositories/ArticlesRepository';
 import { margePourcent } from '../../../core/commun/prix';
 import Modal from '../../components/ui/Modal';
@@ -40,6 +41,8 @@ const FORM_VIDE: ArticleFormInput = {
 };
 
 export default function ArticleFormModal({ filialeId, familles, article, onClose }: Props) {
+  const { peut } = usePermissions();
+  const peutPrix = peut('articles.prix');
   const repository = useRepository(ArticlesRepository);
   const notifier = useNotifier();
   const {
@@ -134,11 +137,18 @@ export default function ArticleFormModal({ filialeId, familles, article, onClose
           <FormField label="Prix d'achat" obligatoire erreur={errors.prix_achat?.message}>
             <input type="number" step="1" min="0" {...register('prix_achat')} className={`${cls('prix_achat')} text-right font-mono`} />
           </FormField>
+          {/*
+            `articles.prix` ouvre les prix de vente, et eux seuls — le
+            catalogue le dit ainsi : « les prix s'affichent mais ne se changent
+            pas ». D'où `readOnly` et non un champ masqué : qui saisit une
+            fiche doit voir à quel prix l'article part, même s'il ne peut pas
+            le fixer.
+          */}
           <FormField label="Prix de vente" obligatoire erreur={errors.prix_vente?.message}>
-            <input type="number" step="1" min="0" {...register('prix_vente')} className={`${cls('prix_vente')} text-right font-mono`} />
+            <input type="number" step="1" min="0" {...register('prix_vente')} readOnly={!peutPrix} className={`${cls('prix_vente')} text-right font-mono ${!peutPrix ? 'bg-neutral-50 text-neutral-500' : ''}`} data-testid="prix-vente" />
           </FormField>
           <FormField label="Prix VIP" erreur={errors.prix_vip?.message}>
-            <input type="number" step="1" min="0" {...register('prix_vip')} className={`${cls('prix_vip')} text-right font-mono`} placeholder="—" />
+            <input type="number" step="1" min="0" {...register('prix_vip')} readOnly={!peutPrix} className={`${cls('prix_vip')} text-right font-mono ${!peutPrix ? 'bg-neutral-50 text-neutral-500' : ''}`} placeholder="—" data-testid="prix-vip" />
           </FormField>
           <FormField label="TVA %" erreur={errors.tva?.message}>
             <input type="number" step="0.01" min="0" max="100" {...register('tva')} className={`${cls('tva')} text-right font-mono`} />

@@ -4,8 +4,8 @@ import {
 } from '@heroicons/react/24/outline';
 import Carte from '../../components/ui/Carte';
 import {
-  CATALOGUE_PERMISSIONS, libellePortee, matricePermissions, motifNonSupprimable, permissionsModifiables,
-  recapRoles, roleDesactivable,
+  CATALOGUE_PERMISSIONS, etablissementDuRole, libellePortee, matricePermissions, motifNonSupprimable,
+  permissionsModifiables, recapRoles, roleDesactivable,
 } from '../../../core/parametres';
 import Bouton from '../../components/ui/Bouton';
 import { exporterExcel } from '../../../infrastructure/desktop/exporterExcel';
@@ -15,7 +15,7 @@ import { useRepository } from '../../hooks/useRepository';
 import { useNotifier } from '../../notifications/useNotifier';
 import MatricePermissionsDocument from './MatricePermissionsDocument';
 import { RoleFormModal } from './modales';
-import { usePermissionsDesRoles, useRoles, type RoleAvecPorteurs } from './hooks';
+import { useEtablissements, usePermissionsDesRoles, useRoles, type RoleAvecPorteurs } from './hooks';
 
 interface Props {
   filiale: { nom: string; adresse?: string | null; telephone?: string | null };
@@ -31,6 +31,9 @@ interface Props {
  * dans quinze cases à cocher dispersées. Le tableau d'ensemble — tous les
  * rôles, toutes les permissions — s'imprime et s'exporte : c'est la pièce
  * qu'on fait signer.
+ *
+ * Un rôle sert dans toute la maison ou dans un seul établissement — la maison
+ * mère ou une filiale ; la colonne « Établissement » le dit.
  */
 export default function RolesPanel({ filiale, peutModifier }: Props) {
   const repository = useRepository(RolesRepository);
@@ -39,6 +42,7 @@ export default function RolesPanel({ filiale, peutModifier }: Props) {
 
   const { roles } = useRoles();
   const { parRole } = usePermissionsDesRoles();
+  const { etablissements } = useEtablissements();
 
   const [roleRetenuId, setRoleRetenuId] = useState<string | null>(null);
   const [modal, setModal] = useState<{ type: 'role'; role?: RoleAvecPorteurs } | { type: 'matrice' } | null>(null);
@@ -135,6 +139,7 @@ export default function RolesPanel({ filiale, peutModifier }: Props) {
             Rôle: r.nom,
             Code: r.code,
             Portée: libellePortee(r.profil),
+            Établissement: etablissementDuRole(r, etablissements),
             Nature: r.est_superadmin ? 'Superadministrateur' : r.est_systeme ? 'Livré' : 'Sur mesure',
             Permissions: r.est_superadmin ? 'Toutes' : (parRole.get(r.id)?.size ?? 0),
             Comptes: r.porteurs,
@@ -192,6 +197,7 @@ export default function RolesPanel({ filiale, peutModifier }: Props) {
             <tr className="text-left text-xs font-medium text-neutral-500 uppercase tracking-wider">
               <th className="px-3 py-2">Rôle</th>
               <th className="px-3 py-2">Portée des données</th>
+              <th className="px-3 py-2">Établissement</th>
               <th className="px-3 py-2 text-right">Permissions</th>
               <th className="px-3 py-2 text-right">Comptes</th>
               <th className="px-3 py-2">État</th>
@@ -217,6 +223,9 @@ export default function RolesPanel({ filiale, peutModifier }: Props) {
                     {role.description && <span className="block text-xs text-neutral-500 mt-0.5">{role.description}</span>}
                   </td>
                   <td className={`${cellule} text-neutral-700`}>{libellePortee(role.profil)}</td>
+                  <td className={`${cellule} ${role.filiale_id ? 'text-neutral-800' : 'text-neutral-500'}`} data-testid={`etablissement-${role.code}`}>
+                    {etablissementDuRole(role, etablissements)}
+                  </td>
                   <td className={`${cellule} text-right font-mono`} data-testid={`permissions-${role.code}`}>
                     {role.est_superadmin ? 'toutes' : (parRole.get(role.id)?.size ?? 0)}
                   </td>
@@ -250,7 +259,7 @@ export default function RolesPanel({ filiale, peutModifier }: Props) {
             })}
             {roles.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-10 text-center text-sm text-neutral-500" data-testid="roles-absents">
+                <td colSpan={7} className="px-3 py-10 text-center text-sm text-neutral-500" data-testid="roles-absents">
                   Aucun rôle n'est arrivé sur ce poste.
                   <span className="mt-1 block text-xs text-neutral-400">
                     Les rôles se synchronisent comme le reste. S'ils n'arrivent pas, les règles de synchronisation
@@ -326,7 +335,9 @@ export default function RolesPanel({ filiale, peutModifier }: Props) {
         </div>
       )}
 
-      {modal?.type === 'role' && <RoleFormModal role={modal.role} onClose={() => setModal(null)} />}
+      {modal?.type === 'role' && (
+        <RoleFormModal role={modal.role} etablissements={etablissements} onClose={() => setModal(null)} />
+      )}
       {modal?.type === 'matrice' && (
         <MatricePermissionsDocument roles={roles} accordees={parRole} filiale={filiale} onClose={() => setModal(null)} />
       )}

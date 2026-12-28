@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { useQuery } from '@powersync/react';
-import type { ParametresFilialeRow, RoleRow, UtilisateurRow } from '@quinca/shared-types';
+import type { FilialeRow, ParametresFilialeRow, RoleRow, UtilisateurRow } from '@quinca/shared-types';
 import {
-  entrepriseFromRow, roleFromRow, utilisateurAdministreFromRow,
-  type Entreprise, type Role, type UtilisateurAdministre,
+  entrepriseFromRow, etatFermetureFromRows, ficheEtablissementFromRow, roleFromRow, trierEtablissements,
+  utilisateurAdministreFromRow, type Entreprise, type EtatFermeture, type FicheEtablissement, type Role,
+  type UtilisateurAdministre,
 } from '../../../core/parametres';
 import {
   ENTREPRISES_QUERY, ENTREPRISE_DOCUMENT_QUERY, ENTREPRISE_QUERY,
@@ -11,6 +12,9 @@ import {
 import {
   PERMISSIONS_ROLES_QUERY, ROLES_QUERY, UTILISATEURS_QUERY,
 } from '../../../infrastructure/powersync/repositories/RolesRepository';
+import {
+  BILAN_FERMETURE_QUERY, COMPTES_ACTIFS_ETABLISSEMENT_QUERY, parametresBilanFermeture,
+} from '../../../infrastructure/powersync/repositories/EtablissementsRepository';
 
 export interface RoleAvecPorteurs extends Role {
   porteurs: number;
@@ -49,7 +53,39 @@ type LigneUtilisateur = UtilisateurRow & {
   role_nom: string | null;
   role_est_superadmin: number | null;
   filiale_nom: string | null;
+  filiale_type: string | null;
 };
+
+/**
+ * La maison mère et les filiales, maison mère en tête.
+ *
+ * Toutes, fermées comprises — le flux de synchronisation les envoie depuis
+ * la migration 20261227200000 : un rôle attaché à un établissement qu'on a
+ * fermé doit continuer de dire lequel, et l'écran Établissements de le
+ * montrer pour qu'on le rouvre. Ce sont les listes de choix qui écartent les
+ * fermés (`est_actif`). Chacun vient avec ses coordonnées.
+ */
+export function useEtablissements() {
+  const { data, isLoading } = useQuery<FilialeRow>('SELECT * FROM filiales');
+  const etablissements = useMemo<FicheEtablissement[]>(() => trierEtablissements(data.map(ficheEtablissementFromRow)), [data]);
+  return { etablissements, isLoading };
+}
+
+/**
+ * Ce qui empêche de fermer cet établissement, et ce qui quittera les postes
+ * avec lui — lu dans la base locale, vivant : un compte désactivé dans un
+ * autre onglet lève l'obstacle sans rouvrir la fenêtre.
+ */
+export function useEtatFermeture(filialeId: string): { etat: EtatFermeture; isLoading: boolean } {
+  const { data: bilan, isLoading: bilanEnCours } = useQuery<Record<string, number | null>>(
+    BILAN_FERMETURE_QUERY, parametresBilanFermeture(filialeId),
+  );
+  const { data: comptes, isLoading: comptesEnCours } = useQuery<{ prenom: string | null; nom: string | null }>(
+    COMPTES_ACTIFS_ETABLISSEMENT_QUERY, [filialeId],
+  );
+  const etat = useMemo(() => etatFermetureFromRows(bilan[0], comptes), [bilan, comptes]);
+  return { etat, isLoading: bilanEnCours || comptesEnCours };
+}
 
 export function useUtilisateursAdministres() {
   const { data, isLoading } = useQuery<LigneUtilisateur>(UTILISATEURS_QUERY);

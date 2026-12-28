@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BuildingStorefrontIcon, CubeIcon, TagIcon } from '@heroicons/react/24/outline';
 import type { ComponentType } from 'react';
 import { useFilialeCourante } from '../../auth/useFilialeCourante';
+import { usePermissions } from '../../auth/usePermissions';
 import ArticlesPanel from '../../features/articles/ArticlesPanel';
 import DepotsPanel from '../../features/articles/DepotsPanel';
 import FamillesPanel from '../../features/articles/FamillesPanel';
@@ -18,6 +19,15 @@ const ONGLETS: Array<{ id: Onglet; label: string; icon: ComponentType<{ classNam
 export default function ArticlesPage() {
   const { filialeId, filiale, estVueConsolidee } = useFilialeCourante();
   const [onglet, setOnglet] = useState<Onglet>('articles');
+  const { peut } = usePermissions();
+  /*
+   * Les dépôts se gèrent ici, dans un onglet **interne** : il n'a pas de route
+   * à lui, la garde de route ne peut donc rien pour lui. L'onglet disparaît, et
+   * un onglet retenu en mémoire se replie sur le catalogue — sans quoi un
+   * changement de rôle laisserait l'écran sur un panneau interdit.
+   */
+  const ongletsOuverts = ONGLETS.filter((o) => o.id !== 'depots' || peut('stock.depots'));
+  const actif: Onglet = ongletsOuverts.some((o) => o.id === onglet) ? onglet : 'articles';
   const infosFiliale = { nom: filiale?.nom ?? 'QuincaPro', adresse: filiale?.adresse, telephone: filiale?.telephone };
 
   return (
@@ -43,12 +53,12 @@ export default function ArticlesPage() {
       ) : (
         <div className="bg-white rounded-xl border border-neutral-200 shadow-sm overflow-hidden">
           <div className="flex border-b border-neutral-200 bg-neutral-50 print:hidden">
-            {ONGLETS.map((o) => (
+            {ongletsOuverts.map((o) => (
               <button
                 key={o.id}
                 onClick={() => setOnglet(o.id)}
                 className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${
-                  onglet === o.id
+                  actif === o.id
                     ? 'border-accent-500 text-accent-600 bg-white'
                     : 'border-transparent text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100'
                 }`}
@@ -59,9 +69,9 @@ export default function ArticlesPage() {
             ))}
           </div>
           <div className="p-6">
-            {onglet === 'articles' && <ArticlesPanel filialeId={filialeId} filiale={infosFiliale} />}
-            {onglet === 'familles' && <FamillesPanel filialeId={filialeId} />}
-            {onglet === 'depots' && <DepotsPanel filialeId={filialeId} />}
+            {actif === 'articles' && <ArticlesPanel filialeId={filialeId} filiale={infosFiliale} />}
+            {actif === 'familles' && <FamillesPanel filialeId={filialeId} />}
+            {actif === 'depots' && <DepotsPanel filialeId={filialeId} />}
           </div>
         </div>
       )}

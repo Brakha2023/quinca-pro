@@ -1,12 +1,13 @@
 import type { Profil, UtilisateurRow } from '@quinca/shared-types';
+import type { TypeEtablissement } from './etablissements';
 
 /**
  * Les comptes, vus depuis les paramètres : qui travaille, avec quel rôle, dans
- * quelle filiale.
+ * quel établissement.
  *
- * Un compte ne se crée pas ici : il naît d'un compte de connexion (Supabase
- * Auth), et l'application lui donne son rôle. Ce module décrit donc ce qu'on
- * administre vraiment — le rôle, la filiale, l'activité du compte.
+ * Un compte de connexion vit dans Supabase Auth. Le superadministrateur le crée
+ * depuis l'écran (voir `comptes`), et le serveur pose la fiche ; ce module
+ * décrit ce qu'on administre ensuite — le rôle, l'établissement, l'activité.
  */
 
 export interface UtilisateurAdministre {
@@ -24,10 +25,17 @@ export interface UtilisateurAdministre {
   role_nom: string | null;
   role_est_superadmin: boolean;
   filiale_nom: string | null;
+  /** Maison mère ou filiale, pour la nommer comme telle. */
+  filiale_type: TypeEtablissement | null;
 }
 
 export function utilisateurAdministreFromRow(
-  row: UtilisateurRow & { role_nom?: string | null; role_est_superadmin?: number | null; filiale_nom?: string | null },
+  row: UtilisateurRow & {
+    role_nom?: string | null;
+    role_est_superadmin?: number | null;
+    filiale_nom?: string | null;
+    filiale_type?: string | null;
+  },
 ): UtilisateurAdministre {
   return {
     id: row.id,
@@ -42,11 +50,46 @@ export function utilisateurAdministreFromRow(
     role_nom: row.role_nom ?? null,
     role_est_superadmin: row.role_est_superadmin === 1,
     filiale_nom: row.filiale_nom ?? null,
+    filiale_type: row.filiale_type === 'MAISON_MERE' ? 'MAISON_MERE' : row.filiale_type ? 'FILIALE' : null,
   };
 }
 
 export const nomComplet = (u: Pick<UtilisateurAdministre, 'nom' | 'prenom'>): string =>
   `${u.prenom ?? ''} ${u.nom}`.trim();
+
+/** Les gestes que l'écran propose sur un compte. */
+export interface GestesSurCompte {
+  /** Changer son rôle ou son établissement. */
+  role: boolean;
+  /** Exiger un nouveau mot de passe à sa prochaine connexion. */
+  motDePasse: boolean;
+  /** Le désactiver, ou le réactiver. */
+  activation: boolean;
+}
+
+/**
+ * Ce que celui qui regarde peut faire sur un compte.
+ *
+ * Le compte d'un superadministrateur ne s'administre que par un
+ * superadministrateur : miroir de `utilisateurs_proteger_colonnes` (migration
+ * 20261228000000), qui refuserait l'écriture. Le flux ne l'envoie d'ailleurs
+ * qu'à lui (`direction_si_superadmin`, supabase/sync-streams.yaml) ; la règle
+ * tient quand même ici, pour qu'un flux élargi n'ouvre pas un geste que le
+ * serveur refuse. Et l'on ne se désactive pas soi-même.
+ */
+export function gestesSurCompte(
+  compte: Pick<UtilisateurAdministre, 'id' | 'role_est_superadmin' | 'doit_changer_mot_de_passe'>,
+  regard: { peutAdministrer: boolean; estSuperadmin: boolean; moi: string | null },
+): GestesSurCompte {
+  if (!regard.peutAdministrer || (compte.role_est_superadmin && !regard.estSuperadmin)) {
+    return { role: false, motDePasse: false, activation: false };
+  }
+  return {
+    role: true,
+    motDePasse: !compte.doit_changer_mot_de_passe,
+    activation: compte.id !== regard.moi,
+  };
+}
 
 export type EtatCompteRetenu = 'TOUS' | 'ACTIFS' | 'DESACTIVES' | 'SANS_ROLE';
 

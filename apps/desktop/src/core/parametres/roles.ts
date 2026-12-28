@@ -16,6 +16,11 @@ import { CATALOGUE_PERMISSIONS, PERMISSIONS, peut, type DescriptionPermission } 
  *
  * Un rôle de direction n'est rattaché à aucune filiale — c'est une règle du
  * serveur, pas un choix d'écran : l'affecter efface la filiale de la fiche.
+ *
+ * Un rôle sert dans **toute la maison**, ou dans **un seul établissement** —
+ * la maison mère ou une filiale (`filiale_id`). Le second n'est proposé qu'aux
+ * comptes de cet établissement, et le serveur refuse de le donner ailleurs
+ * (migration 20261227000000). Les rôles livrés servent partout.
  */
 
 export interface Role {
@@ -29,6 +34,8 @@ export interface Role {
   /** Toutes les permissions, pour toujours. */
   est_superadmin: boolean;
   est_actif: boolean;
+  /** Établissement propre au rôle ; `null` : toute la maison. */
+  filiale_id: string | null;
 }
 
 export function roleFromRow(row: RoleRow): Role {
@@ -41,32 +48,61 @@ export function roleFromRow(row: RoleRow): Role {
     est_systeme: row.est_systeme === 1,
     est_superadmin: row.est_superadmin === 1,
     est_actif: row.est_actif !== 0,
+    filiale_id: row.filiale_id ?? null,
   };
 }
+
+const enCode = (texte: string): string =>
+  texte
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
 
 /**
  * Code technique dérivé du nom : `Chef de rayon` → `role_chef_rayon`.
  * Le serveur l'exige préfixé `role_` et sans accent ni majuscule ; le gérant,
  * lui, ne tape qu'un nom.
+ *
+ * Le code est unique dans toute la maison. Un rôle propre à un établissement
+ * porte donc le code de celui-ci (`role_bke_chef_de_comptoir`) : deux filiales
+ * peuvent avoir chacune leur « Chef de comptoir ».
  */
-export function normaliserCodeRole(nom: string): string {
-  const base = nom
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 40);
-  return base ? `role_${base}` : '';
+export function normaliserCodeRole(nom: string, codeEtablissement?: string | null): string {
+  const base = enCode(nom).slice(0, 40);
+  if (!base) return '';
+  const etablissement = codeEtablissement ? enCode(codeEtablissement) : '';
+  return etablissement ? `role_${etablissement}_${base}` : `role_${base}`;
 }
 
-export const roleFormSchema = z.object({
-  nom: z.string().trim().min(2, 'Nom obligatoire').max(60),
-  description: z.string().trim().max(200).optional().default(''),
-  profil: z.enum(['DIRECTEUR', 'GERANT', 'CAISSIER', 'MAGASINIER']),
-});
+export const roleFormSchema = z
+  .object({
+    nom: z.string().trim().min(2, 'Nom obligatoire').max(60),
+    description: z.string().trim().max(200).optional().default(''),
+    profil: z.enum(['DIRECTEUR', 'GERANT', 'CAISSIER', 'MAGASINIER']),
+    /** Établissement propre au rôle ; vide : toute la maison. */
+    filiale_id: z.string().nullable().optional(),
+  })
+  // Un rôle qui voit toutes les filiales n'appartient à aucune — règle du
+  // serveur (CHECK `roles_direction_sans_etablissement`). On l'applique plutôt
+  // que de la refuser : l'écran a déjà grisé le champ.
+  .transform((f) => ({ ...f, filiale_id: f.profil === 'DIRECTEUR' || !f.filiale_id ? null : f.filiale_id }));
 export type RoleForm = z.infer<typeof roleFormSchema>;
 export type RoleFormInput = z.input<typeof roleFormSchema>;
+
+/** Ce que le dépôt reçoit : sans établissement, le rôle sert dans toute la maison. */
+export type SaisieRole = Omit<RoleForm, 'filiale_id'> & { filiale_id?: string | null };
+
+/**
+ * Pourquoi un rôle ne peut pas être rattaché à cet établissement — ou `null`.
+ * Ses porteurs d'ailleurs garderaient un rôle qui leur est désormais interdit :
+ * le serveur le refuse (`roles_proteger`), dans ces mots-là.
+ */
+export function motifEtablissementRole(nom: string, porteursAilleurs: number): string | null {
+  if (porteursAilleurs <= 0) return null;
+  return `Le rôle « ${nom} » est porté par ${porteursAilleurs} compte(s) d'un autre établissement : donnez-leur un autre rôle d'abord.`;
+}
 
 /** Portées, dites comme on les dit à l'oral. */
 export const PORTEES: Array<{ profil: Profil; libelle: string; detail: string }> = [

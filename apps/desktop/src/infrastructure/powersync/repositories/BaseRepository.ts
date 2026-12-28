@@ -1,6 +1,7 @@
 import type { CommonPowerSyncDatabase, LockContext } from '@powersync/web';
 import type { CaisseRow } from '@quinca/shared-types';
 import { v4 as uuidv4 } from 'uuid';
+import { prefixePieceDe } from './prefixes';
 
 /**
  * Une écriture au journal de caisse. Voir `BaseRepository.journaliserCaisse`.
@@ -37,6 +38,19 @@ export abstract class BaseRepository {
 
   protected maintenant(): string {
     return new Date().toISOString();
+  }
+
+  /**
+   * Le préfixe réglé par la filiale pour une nature de pièce.
+   * Toute la logique est dans `prefixePieceDe` — voir son cartouche, qui dit
+   * pourquoi ce point de lecture est unique.
+   */
+  protected prefixePiece(
+    lecteur: Pick<LockContext, 'getOptional'>,
+    filialeId: string | null,
+    nature: string,
+  ): Promise<string> {
+    return prefixePieceDe(lecteur, filialeId, nature);
   }
 
   /** Exécute une mise à jour partielle : `SET col = ?, …, updated_at = ? WHERE id = ?`. */

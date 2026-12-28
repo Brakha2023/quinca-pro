@@ -7,6 +7,8 @@
 # `acces_filiales` (table maintenue par trigger côté Postgres) :
 #   * gérant / caissier / magasinier → sa filiale ;
 #   * directeur → toutes les filiales actives (consolidation).
+# Les comptes de direction, qui n'ont pas de filiale, vont en plus au seul
+# superadministrateur (`direction_si_superadmin`).
 # Toutes les tables métier portent `filiale_id`, y compris `lignes_vente`
 # et `stocks` (dénormalisé exprès : pas de jointure nécessaire).
 #
@@ -35,6 +37,11 @@ config:
 
 with:
   mes_filiales: SELECT filiale_id FROM acces_filiales WHERE utilisateur_id = auth.user_id()
+  # Rend « DIRECTEUR » — le profil de son compte — au superadministrateur dont
+  # le compte est actif, et rien à personne d'autre. Même définition que
+  # `est_superadmin()` côté Postgres (20260927000000). Sert à lui envoyer les
+  # comptes de direction (voir `referentiel`).
+  direction_si_superadmin: SELECT profil FROM utilisateurs WHERE id = auth.user_id() AND est_actif = true AND role_id IN (SELECT id FROM roles WHERE est_superadmin = true AND est_actif = true)
 
 streams:
   # Ce qu'il faut pour démarrer l'app : profil, filiales, référentiel.
@@ -45,6 +52,14 @@ streams:
     queries:
       - SELECT * FROM utilisateurs WHERE id = auth.user_id()
       - SELECT * FROM utilisateurs WHERE filiale_id IN mes_filiales
+      # Comptes de direction : rattachés à aucun établissement, la ligne
+      # précédente ne les envoie à personne. Ils vont au seul superadministrateur,
+      # qui les crée et les administre depuis l'écran Utilisateurs. Pas aux
+      # directeurs généraux : l'empreinte hors ligne du superadministrateur
+      # (`empreinte_hors_ligne`) ne quitte pas son poste, et aucun écran ne leur
+      # tend son compte à désactiver. Les désactivés compris : c'est là qu'on
+      # les réactive.
+      - SELECT * FROM utilisateurs WHERE profil = 'DIRECTEUR' AND profil IN direction_si_superadmin
       # Rôles et permissions : l'annuaire complet, sans filtre. Deux raisons —
       # le poste a besoin des permissions de son porteur pour fonctionner hors
       # ligne, et l'écran Paramètres administre tous les rôles. Deux tables
@@ -52,17 +67,22 @@ streams:
       # dit ce qu'on peut faire, pas ce qui s'est passé.
       - SELECT * FROM roles
       - SELECT * FROM roles_permissions
-      # Annuaire des filiales : toutes les filiales actives, pas seulement les
-      # siennes. Le transfert inter-filiale a besoin de nommer la destination,
-      # et la table ne contient rien de confidentiel (RLS : lecture ouverte aux
-      # utilisateurs authentifiés). Le sélecteur de périmètre reste, lui,
-      # réservé au directeur.
+      # Annuaire des filiales : toutes, pas seulement les siennes — et les
+      # fermées aussi (migration 20261227200000). Le transfert inter-filiale a
+      # besoin de nommer la destination, un rôle ou un transfert ancien de
+      # continuer à nommer un établissement fermé, et l'écran Établissements de
+      # le montrer pour qu'on le rouvre. La table est courte et ne contient
+      # rien de confidentiel (RLS : lecture ouverte aux utilisateurs
+      # authentifiés). Les listes de choix du poste écartent les fermés ; les
+      # données d'un établissement fermé, elles, ne descendent plus
+      # (`acces_filiales` ne garde que les ouverts). Le sélecteur de périmètre
+      # reste réservé au directeur.
       # Configuration de chaque filiale : identité, fiscalité, papiers. Le
       # poste en a besoin pour imprimer un document hors ligne — sans elle, il
       # ne sait pas quel en-tête mettre. Une ligne par filiale, sans filtre :
       # un directeur imprime pour n'importe laquelle de ses filiales.
       - SELECT * FROM parametres_filiale
-      - SELECT * FROM filiales WHERE est_active = true
+      - SELECT * FROM filiales
       - SELECT * FROM depots WHERE filiale_id IN mes_filiales
       - SELECT * FROM caisses WHERE filiale_id IN mes_filiales
       # Catégories de trésorerie ajoutées par la filiale : courtes, et lues par

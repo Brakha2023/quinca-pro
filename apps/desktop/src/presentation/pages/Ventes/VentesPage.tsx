@@ -55,6 +55,8 @@ export default function VentesPage() {
   const pages = usePagination(ventes.length, [dateDebut, dateFin, caisseId, statut, recherche, montantTtc]);
   const affiches = pages.trancher(ventes);
   const peutValider = peut('ventes.valider');
+  // Annuler n'est pas valider : voir le cartouche de `VenteDetailsModal`.
+  const peutAnnuler = peut('ventes.annuler');
 
   // Les mêmes totaux que le journal imprimé : une seule règle, dans `core/ventes`.
   const stats = useMemo(() => recapJournalVentes(ventes), [ventes]);
@@ -213,7 +215,7 @@ export default function VentesPage() {
         />
       )}
 
-      {detail && <VenteDetailsModal vente={detail} filialeId={filialeId} peutValider={peutValider} onClose={() => setDetail(null)} />}
+      {detail && <VenteDetailsModal vente={detail} filialeId={filialeId} peutValider={peutValider} peutAnnuler={peutAnnuler} onClose={() => setDetail(null)} />}
     </div>
   );
 }

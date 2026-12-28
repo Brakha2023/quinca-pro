@@ -1,12 +1,12 @@
 import type { ComponentType } from 'react';
 import {
-  AdjustmentsHorizontalIcon, BuildingOffice2Icon, DocumentTextIcon, HashtagIcon,
+  AdjustmentsHorizontalIcon, BuildingOffice2Icon, BuildingStorefrontIcon, DocumentTextIcon, HashtagIcon,
   LockClosedIcon, ReceiptPercentIcon, ShieldCheckIcon, UserGroupIcon,
 } from '@heroicons/react/24/outline';
 
 export type SectionParametres =
   | 'entreprise' | 'fiscalite' | 'documents' | 'numerotation' | 'securite'
-  | 'roles' | 'utilisateurs' | 'preferences';
+  | 'etablissements' | 'roles' | 'utilisateurs' | 'preferences';
 
 export interface OngletParametres {
   id: SectionParametres;
@@ -51,14 +51,19 @@ export const SECTIONS_PARAMETRES: OngletParametres[] = [
     accroche: 'Le code que le gérant donne pour autoriser l’annulation d’une vente.',
   },
   {
+    id: 'etablissements', label: 'Établissements', icon: BuildingStorefrontIcon,
+    permission: 'parametres.lire',
+    accroche: 'La maison mère et ses filiales. Le superadministrateur les ouvre, les modifie, les ferme et les rouvre.',
+  },
+  {
     id: 'roles', label: 'Rôles & permissions', icon: ShieldCheckIcon,
     permission: 'parametres.lire',
-    accroche: 'Les rôles décident de ce que chacun peut faire.',
+    accroche: 'Les rôles décident de ce que chacun peut faire — dans toute la maison, ou dans un seul établissement.',
   },
   {
     id: 'utilisateurs', label: 'Utilisateurs', icon: UserGroupIcon,
     permission: 'parametres.lire',
-    accroche: "L'affectation décide de qui porte quel rôle.",
+    accroche: 'Qui se connecte, avec quel rôle, dans quel établissement — maison mère, filiale ou direction.',
   },
   {
     id: 'preferences', label: 'Préférences du poste', icon: AdjustmentsHorizontalIcon,

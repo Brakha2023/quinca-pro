@@ -52,7 +52,7 @@ export class ProductionsRepository extends BaseRepository {
   enregistrer(ctx: ContexteMouvement, form: ProductionForm): Promise<{ id: string; numero: string; coutMatieres: number }> {
     return this.db.writeTransaction(async (tx) => {
       const id = this.nouvelId();
-      const numero = form.numero || numeroPiece('PRD');
+      const numero = form.numero || numeroPiece(await this.prefixePiece(tx, ctx.filialeId, 'production'));
       const now = this.maintenant();
       const stock = new StockRepository(this.db);
       const article = async (articleId: string) => {

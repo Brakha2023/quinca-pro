@@ -63,12 +63,15 @@ export class DepensesRepository extends BaseRepository {
   async enregistrer(ctx: ContexteDepense, form: DepenseForm): Promise<string> {
     const id = this.nouvelId();
     const now = this.maintenant();
+    // Le préfixe est réglé par la filiale ; la lecture se fait hors
+    // transaction, comme l'écriture qui suit.
+    const numero = numeroPiece(await this.prefixePiece(this.db, ctx.filialeId, 'depense'));
     await this.db.execute(
       `INSERT INTO depenses (id, numero, filiale_id, caisse_id, categorie, montant, beneficiaire, description,
                              reference, date_depense, statut, utilisateur_id, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'EN_ATTENTE', ?, ?, ?)`,
       [
-        id, numeroPiece('DEP'), ctx.filialeId, form.caisse_id, form.categorie, form.montant,
+        id, numero, ctx.filialeId, form.caisse_id, form.categorie, form.montant,
         form.beneficiaire, form.description || null, form.reference || null,
         // Le jour saisi, l'heure de l'enregistrement : la pièce peut dater
         // d'hier, mais on garde l'instant où elle est entrée dans le système.

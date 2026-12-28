@@ -105,6 +105,12 @@ export const TABLES = {
     /** Toutes les permissions, pour toujours : le compte qui administre l'app. */
     est_superadmin: 'integer',
     est_actif: 'integer',
+    /**
+     * Établissement propre au rôle — la maison mère ou une filiale. Vide : le
+     * rôle sert dans toute la maison, comme les cinq rôles livrés. Un rôle qui
+     * voit toutes les filiales n'en a jamais (migration 20261227000000).
+     */
+    filiale_id: 'text',
     ...COMMUNES_HORODATAGE,
   },
   /**

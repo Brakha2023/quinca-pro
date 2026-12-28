@@ -372,8 +372,8 @@ export class StockRepository extends BaseRepository {
    * son compte : la marchandise entrée est la marchandise due, et un bon
    * d'entrée qui n'engagerait rien obligerait à ressaisir l'achat ailleurs.
    */
-  enregistrerEntree(ctx: ContexteMouvement, entree: EntreeStock): Promise<string> {
-    const { reference, referenceCourte } = numerosDuBon(entree.reference, 'ENT');
+  async enregistrerEntree(ctx: ContexteMouvement, entree: EntreeStock): Promise<string> {
+    const { reference, referenceCourte } = numerosDuBon(entree.reference, await this.prefixePiece(this.db, ctx.filialeId, 'entree_stock'));
     return this.db.writeTransaction(async (tx) => {
       await this.ecrireBonEntree(tx, ctx, entree, reference, referenceCourte);
       return reference;
@@ -637,8 +637,11 @@ export class StockRepository extends BaseRepository {
     );
   }
 
-  enregistrerSortie(ctx: ContexteMouvement, sortie: SortieStock): Promise<string> {
-    const { reference, referenceCourte } = numerosDuBon(sortie.reference, sortie.type === 'CASSE' ? 'CAS' : 'SOR');
+  async enregistrerSortie(ctx: ContexteMouvement, sortie: SortieStock): Promise<string> {
+    const { reference, referenceCourte } = numerosDuBon(
+      sortie.reference,
+      await this.prefixePiece(this.db, ctx.filialeId, sortie.type === 'CASSE' ? 'casse' : 'sortie_stock'),
+    );
     return this.db.writeTransaction(async (tx) => {
       for (const ligne of fusionnerLignes(sortie.lignes)) {
         await this.appliquer(tx, ctx, sortie.depot_id, sortie.type, {
@@ -652,8 +655,8 @@ export class StockRepository extends BaseRepository {
   }
 
   /** Transfert inter-dépôts : sortie du dépôt source puis entrée au dépôt destination, au coût moyen source. */
-  transferer(ctx: ContexteMouvement, transfert: TransfertStock): Promise<string> {
-    const { reference, referenceCourte } = numerosDuBon(transfert.reference, 'TRF');
+  async transferer(ctx: ContexteMouvement, transfert: TransfertStock): Promise<string> {
+    const { reference, referenceCourte } = numerosDuBon(transfert.reference, await this.prefixePiece(this.db, ctx.filialeId, 'transfert_depot'));
     return this.db.writeTransaction(async (tx) => {
       for (const ligne of fusionnerLignes(transfert.lignes)) {
         const source = await this.lireEtat(tx, ligne.article_id, transfert.depot_source_id);
@@ -673,8 +676,8 @@ export class StockRepository extends BaseRepository {
   }
 
   /** Inventaire : la quantité comptée devient la quantité en stock ; seuls les écarts génèrent un mouvement. */
-  enregistrerInventaire(ctx: ContexteMouvement, inventaire: Inventaire): Promise<{ reference: string; ecarts: number }> {
-    const { reference, referenceCourte } = numerosDuBon(inventaire.reference, 'INV');
+  async enregistrerInventaire(ctx: ContexteMouvement, inventaire: Inventaire): Promise<{ reference: string; ecarts: number }> {
+    const { reference, referenceCourte } = numerosDuBon(inventaire.reference, await this.prefixePiece(this.db, ctx.filialeId, 'inventaire'));
     return this.db.writeTransaction(async (tx) => {
       let ecarts = 0;
       for (const ligne of inventaire.lignes) {

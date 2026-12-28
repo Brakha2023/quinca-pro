@@ -37,10 +37,17 @@ export function formaterDateHeure(iso: string | null): string {
 /**
  * Détail d'un ticket : lignes, montants, et les actes de gestion que le ticket
  * autorise — corriger ou annuler tant qu'il est en attente, le remettre en
- * attente s'il a été validé. Les trois sont réservés à qui peut valider une
- * vente (`ventes.valider`), d'où le `peutValider` reçu de la page.
+ * attente s'il a été validé.
+ *
+ * **Deux droits, pas un.** Corriger et remettre en attente suivent le droit de
+ * valider (`ventes.valider`) : ce sont des gestes de caisse, qui déplacent
+ * l'encaissement d'un jour à l'autre. Annuler est autre chose — la marchandise
+ * rentre au dépôt, la créance du client se solde, et le gérant doit donner son
+ * code. Le catalogue en fait donc une permission à part (`ventes.annuler`), et
+ * elle ne servait à rien tant que ce bouton suivait `peutValider` : qui pouvait
+ * valider pouvait annuler, quoi qu'en dise le rôle.
  */
-export default function VenteDetailsModal({ vente, filialeId, peutValider, onClose }: { vente: VenteVueRow; filialeId: string; peutValider: boolean; onClose: () => void }) {
+export default function VenteDetailsModal({ vente, filialeId, peutValider, peutAnnuler, onClose }: { vente: VenteVueRow; filialeId: string; peutValider: boolean; peutAnnuler: boolean; onClose: () => void }) {
   const lignes = useLignesVente(vente.id);
   const { filiale } = useFilialeCourante();
   const { utilisateurId } = useAuth();
@@ -97,7 +104,7 @@ export default function VenteDetailsModal({ vente, filialeId, peutValider, onClo
       onClose={onClose}
       pied={
         <>
-          {peutValider && venteModifiable(statut) && (
+          {peutAnnuler && venteModifiable(statut) && (
             <button type="button" onClick={() => setAnnulation(true)} className="mr-auto px-4 py-2 text-red-600 hover:bg-red-50 font-medium rounded-lg" data-testid="annuler-vente">Annuler cette vente</button>
           )}
           {peutValider && venteModifiable(statut) && (

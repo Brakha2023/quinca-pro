@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NATURES_PIECES, prefixesPiecesParDefaut } from './numerotation';
 import type { ParametresFilialeRow } from '@quinca/shared-types';
 
 /**
@@ -64,8 +65,6 @@ export interface NatureDocument {
   /** Formats que cette pièce accepte : un journal ne sort pas en 80 mm. */
   formats: readonly FormatPapier[];
   format_defaut: FormatPapier;
-  /** Préfixe de numérotation livré (voir `core/commun/numerotation.ts`). */
-  prefixe_defaut: string;
 }
 
 /**
@@ -77,14 +76,14 @@ export interface NatureDocument {
  * de la même façon une pièce plus récente que lui.
  */
 export const NATURES_DOCUMENTS: readonly NatureDocument[] = [
-  { id: 'facture', libelle: 'Facture', detail: 'La facture de vente remise au client.', formats: ['A4', 'A5'], format_defaut: 'A4', prefixe_defaut: 'FAC' },
-  { id: 'recu_vente', libelle: 'Reçu de vente', detail: 'Le ticket de caisse du comptoir.', formats: ['A4', 'A5', 'TICKET'], format_defaut: 'TICKET', prefixe_defaut: 'VNT' },
-  { id: 'recu_versement', libelle: 'Reçu de versement', detail: "Le reçu d'un règlement client ou d'un mouvement de caisse.", formats: ['A4', 'A5', 'TICKET'], format_defaut: 'A5', prefixe_defaut: 'REG' },
-  { id: 'bon_livraison', libelle: 'Bon de livraison', detail: 'Ce qui accompagne la marchandise qui sort.', formats: ['A4', 'A5'], format_defaut: 'A4', prefixe_defaut: 'BL' },
-  { id: 'bon_commande', libelle: 'Bon de commande', detail: 'La commande passée à un fournisseur.', formats: ['A4', 'A5'], format_defaut: 'A4', prefixe_defaut: 'BC' },
-  { id: 'proforma', libelle: 'Facture proforma', detail: "Le devis remis avant la vente.", formats: ['A4', 'A5'], format_defaut: 'A4', prefixe_defaut: 'PRO' },
-  { id: 'bon_stock', libelle: 'Bon de stock', detail: 'Entrée, sortie, casse, transfert entre dépôts.', formats: ['A4', 'A5'], format_defaut: 'A4', prefixe_defaut: 'ENT' },
-  { id: 'journal', libelle: 'Journal / Historique', detail: 'Les listes : ventes, stock, caisses, historiques.', formats: ['A4'], format_defaut: 'A4', prefixe_defaut: 'JRN' },
+  { id: 'facture', libelle: 'Facture', detail: 'La facture de vente remise au client.', formats: ['A4', 'A5'], format_defaut: 'A4' },
+  { id: 'recu_vente', libelle: 'Reçu de vente', detail: 'Le ticket de caisse du comptoir.', formats: ['A4', 'A5', 'TICKET'], format_defaut: 'TICKET' },
+  { id: 'recu_versement', libelle: 'Reçu de versement', detail: "Le reçu d'un règlement client ou d'un mouvement de caisse.", formats: ['A4', 'A5', 'TICKET'], format_defaut: 'A5' },
+  { id: 'bon_livraison', libelle: 'Bon de livraison', detail: 'Ce qui accompagne la marchandise qui sort.', formats: ['A4', 'A5'], format_defaut: 'A4' },
+  { id: 'bon_commande', libelle: 'Bon de commande', detail: 'La commande passée à un fournisseur.', formats: ['A4', 'A5'], format_defaut: 'A4' },
+  { id: 'proforma', libelle: 'Facture proforma', detail: "Le devis remis avant la vente.", formats: ['A4', 'A5'], format_defaut: 'A4' },
+  { id: 'bon_stock', libelle: 'Bon de stock', detail: 'Entrée, sortie, casse, transfert entre dépôts.', formats: ['A4', 'A5'], format_defaut: 'A4' },
+  { id: 'journal', libelle: 'Journal / Historique', detail: 'Les listes : ventes, stock, caisses, historiques.', formats: ['A4'], format_defaut: 'A4' },
 ] as const;
 
 export interface ReglageDocument {
@@ -114,9 +113,17 @@ export function reglagesDocumentsParDefaut(): ReglagesDocuments {
   return Object.fromEntries(NATURES_DOCUMENTS.map((n) => [n.id, reglageParDefaut(n)]));
 }
 
-/** Préfixes de numérotation livrés. */
+/**
+ * Préfixes de numérotation livrés.
+ *
+ * Tirés de `NATURES_PIECES` — les pièces **numérotées** — et non de
+ * `NATURES_DOCUMENTS`, qui décrit les pièces **imprimées**. Les deux listes ne
+ * se recouvrent pas : un journal s'imprime sans se numéroter, une avance sur
+ * salaire se numérote sans modèle d'impression à elle. Les confondre faisait
+ * offrir trois réglages inutiles et en taire quinze.
+ */
 export function prefixesParDefaut(): Record<string, string> {
-  return Object.fromEntries(NATURES_DOCUMENTS.map((n) => [n.id, n.prefixe_defaut]));
+  return prefixesPiecesParDefaut();
 }
 
 /**
@@ -145,7 +152,7 @@ export function lireReglagesDocuments(json: string | null | undefined): Reglages
 /** Même tolérance pour les préfixes : un préfixe vide retombe sur le livré. */
 export function lirePrefixes(json: string | null | undefined): Record<string, string> {
   const enregistre = lireJson(json);
-  return Object.fromEntries(NATURES_DOCUMENTS.map((nature) => {
+  return Object.fromEntries(NATURES_PIECES.map((nature) => {
     const valeur = enregistre[nature.id];
     const propre = typeof valeur === 'string' ? normaliserPrefixe(valeur) : '';
     return [nature.id, propre || nature.prefixe_defaut];

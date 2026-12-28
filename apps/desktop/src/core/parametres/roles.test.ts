@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISSIONS } from './permissions';
 import {
-  PORTEES, ROLES_SYSTEME, codeModifiable, libellePortee, matricePermissions, motifNonSupprimable,
+  PORTEES, ROLES_SYSTEME, codeModifiable, libellePortee, matricePermissions, motifEtablissementRole, motifNonSupprimable,
   normaliserCodeRole, permissionsDeSecours, permissionsModifiables, porteeModifiable, recapRoles, roleDesactivable,
   roleFormSchema, roleFromRow, roleSansFiliale, type Role,
 } from './roles';
 
 const role = (p: Partial<Role> = {}): Role => ({
   id: 'r1', code: 'role_chef_rayon', nom: 'Chef de rayon', description: null,
-  profil: 'MAGASINIER', est_systeme: false, est_superadmin: false, est_actif: true, ...p,
+  profil: 'MAGASINIER', est_systeme: false, est_superadmin: false, est_actif: true, filiale_id: null, ...p,
 });
 
 describe('normaliserCodeRole', () => {
@@ -29,20 +29,35 @@ describe('normaliserCodeRole', () => {
   it('ne rend rien d’un nom qui ne contient aucune lettre', () => {
     expect(normaliserCodeRole('???')).toBe('');
   });
+
+  /*
+   * Le code est unique dans toute la maison. Un rôle propre à un établissement
+   * porte donc le code de celui-ci : Bouaké et San-Pedro peuvent chacune avoir
+   * leur « Chef de comptoir » sans se disputer `role_chef_de_comptoir`.
+   */
+  it('préfixe le code de l’établissement d’un rôle qui lui est propre', () => {
+    expect(normaliserCodeRole('Chef de comptoir', 'BKE')).toBe('role_bke_chef_de_comptoir');
+    expect(normaliserCodeRole('Chef de comptoir', 'SPY')).toBe('role_spy_chef_de_comptoir');
+    expect(normaliserCodeRole('Chef de comptoir', null)).toBe('role_chef_de_comptoir');
+  });
+
+  it('un nom sans lettre ne devient pas un code grâce à l’établissement', () => {
+    expect(normaliserCodeRole('???', 'BKE')).toBe('');
+  });
 });
 
 describe('roleFromRow', () => {
   it('lit les drapeaux SQLite comme des booléens', () => {
     expect(roleFromRow({
       id: 'r1', code: 'role_superadmin', nom: 'Superadministrateur', description: null, profil: 'DIRECTEUR',
-      est_systeme: 1, est_superadmin: 1, est_actif: 1, created_at: null, updated_at: null,
+      est_systeme: 1, est_superadmin: 1, est_actif: 1, filiale_id: null, created_at: null, updated_at: null,
     })).toMatchObject({ est_systeme: true, est_superadmin: true, est_actif: true });
   });
 
   it('tient un rôle pour actif tant qu’on ne l’a pas désactivé', () => {
     const r = roleFromRow({
       id: 'r2', code: 'role_x', nom: 'X', description: null, profil: null,
-      est_systeme: null, est_superadmin: null, est_actif: null, created_at: null, updated_at: null,
+      est_systeme: null, est_superadmin: null, est_actif: null, filiale_id: null, created_at: null, updated_at: null,
     });
     expect(r.est_actif).toBe(true);
     expect(r.est_systeme).toBe(false);
@@ -95,6 +110,29 @@ describe('roleFormSchema', () => {
 
   it('refuse une portée inventée', () => {
     expect(roleFormSchema.safeParse({ nom: 'Chef de rayon', profil: 'PATRON' }).success).toBe(false);
+  });
+
+  it('sans établissement, le rôle sert dans toute la maison', () => {
+    expect(roleFormSchema.parse({ nom: 'Chef de rayon', profil: 'MAGASINIER' }).filiale_id).toBeNull();
+    expect(roleFormSchema.parse({ nom: 'Chef de rayon', profil: 'MAGASINIER', filiale_id: '' }).filiale_id).toBeNull();
+    expect(roleFormSchema.parse({ nom: 'Chef de rayon', profil: 'MAGASINIER', filiale_id: 'bke' }).filiale_id).toBe('bke');
+  });
+
+  it('un rôle qui voit toutes les filiales n’appartient à aucune', () => {
+    // La règle du serveur (CHECK `roles_direction_sans_etablissement`) : l'écran
+    // efface l'établissement plutôt que de laisser partir un refus.
+    expect(roleFormSchema.parse({ nom: 'Contrôleur', profil: 'DIRECTEUR', filiale_id: 'bke' }).filiale_id).toBeNull();
+  });
+});
+
+describe('motifEtablissementRole', () => {
+  it('se tait quand aucun porteur ne travaille ailleurs', () => {
+    expect(motifEtablissementRole('Vendeur', 0)).toBeNull();
+  });
+
+  it('reprend la phrase du serveur quand des porteurs travaillent ailleurs', () => {
+    expect(motifEtablissementRole('Vendeur', 2))
+      .toBe("Le rôle « Vendeur » est porté par 2 compte(s) d'un autre établissement : donnez-leur un autre rôle d'abord.");
   });
 });
 

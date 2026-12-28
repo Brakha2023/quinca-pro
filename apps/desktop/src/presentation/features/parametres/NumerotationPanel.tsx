@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NATURES_DOCUMENTS, normaliserPrefixe, prefixesParDefaut, type Entreprise } from '../../../core/parametres';
+import { NATURES_PIECES, normaliserPrefixe, prefixesParDefaut, type Entreprise } from '../../../core/parametres';
 import { LONGUEUR_SEQUENCE, LONGUEUR_SUFFIXE, genererNumeroPiece } from '../../../core/commun/numerotation';
 import { codePoste } from '../../../infrastructure/desktop/identitePoste';
 import { EntrepriseRepository } from '../../../infrastructure/powersync/repositories/EntrepriseRepository';
@@ -72,12 +72,13 @@ export default function NumerotationPanel({ entreprise, peutModifier }: Props) {
       </section>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {NATURES_DOCUMENTS.map((n) => {
+        {NATURES_PIECES.map((n) => {
           const valeur = prefixes[n.id] ?? n.prefixe_defaut;
           const exemple = genererNumeroPiece({ prefixe: valeur || n.prefixe_defaut, poste });
           return (
             <div key={n.id} className="rounded-xl border border-neutral-200 p-4" data-testid={`numerotation-${n.id}`}>
               <label className="block text-sm font-medium text-neutral-800" htmlFor={`prefixe-${n.id}`}>{n.libelle}</label>
+              <p className="mt-0.5 text-[11px] leading-snug text-neutral-500">{n.detail}</p>
               <input
                 id={`prefixe-${n.id}`}
                 value={valeur}

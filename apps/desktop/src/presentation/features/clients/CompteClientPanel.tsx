@@ -11,6 +11,7 @@ import DocumentImprimable from '../../components/print/DocumentImprimable';
 import FormField, { inputClass } from '../../components/ui/FormField';
 import { formaterDate, formaterFcfa } from '../../hooks/useFormatage';
 import ReglementModal from './ReglementModal';
+import { usePermissions } from '../../auth/usePermissions';
 import SelectClient from './SelectClient';
 import { useClient, useFacturesClient, useReglementsClient } from './hooks';
 
@@ -21,6 +22,7 @@ interface Props {
 
 /** Compte client : solde initial, factures (débit), règlements (crédit), disponibilité et solde cumulé ; relevé imprimable. */
 export default function CompteClientPanel({ filialeId, filiale }: Props) {
+  const { peut } = usePermissions();
   const [params, setParams] = useSearchParams();
   const clientId = params.get('id') ?? '';
   const client = useClient(clientId || null);
@@ -62,7 +64,11 @@ export default function CompteClientPanel({ filialeId, filiale }: Props) {
         {client && (
           <div className="col-span-2 flex gap-2 justify-end">
             <Bouton onClick={() => setModal('imprimer')} icone={PrinterIcon} tailleIcone="w-5 h-5" className="flex items-center gap-2 px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-lg">Imprimer</Bouton>
-            <button type="button" onClick={() => setModal('reglement')} className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg"><BanknotesIcon className="w-5 h-5" /> Règlement</button>
+            {/* Encaisser est un geste, pas une lecture : voir le relevé d'un
+                client n'autorise pas à solder sa créance. */}
+            {peut('clients.reglement') && (
+              <button type="button" onClick={() => setModal('reglement')} className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg" data-testid="ouvrir-reglement-client"><BanknotesIcon className="w-5 h-5" /> Règlement</button>
+            )}
           </div>
         )}
       </div>

@@ -119,10 +119,20 @@ export class VentesRepository extends BaseRepository {
    * et un compteur qui avancerait à chaque aperçu laisserait des trous de
    * plusieurs dizaines de numéros entre deux ventes. Le numéro long, lui, est
    * tiré au hasard : le jeter ne coûte rien.
+   *
+   * La méthode est `async` **de propos délibéré** : `preparerVente` refuse une
+   * vente invalide, et ce refus doit être une promesse rejetée, pas une
+   * exception lancée avant que la promesse existe. Un appelant qui ferait
+   * `.catch()` sur le retour ne voyait rien passer ; tous font `try { await }`,
+   * mais la signature ne doit pas mentir sur ce qu'elle rend.
    */
-  enregistrer(ctx: ContexteVente, vente: VenteAEnregistrer): Promise<{ id: string; preparee: VentePreparee; numeroCourt: string; numeroLivraison: string | null; numeroCourtLivraison: string | null }> {
+  async enregistrer(ctx: ContexteVente, vente: VenteAEnregistrer): Promise<{ id: string; preparee: VentePreparee; numeroCourt: string; numeroLivraison: string | null; numeroCourtLivraison: string | null }> {
     const preparee = preparerVente(vente, { caisse: ctx.caisseCode, code: codePoste() });
-    const numeroCourtVente = numeroCourt('VNT');
+    // Le préfixe se lit avant la transaction, comme le numéro court lui-même :
+    // le compteur avance d'un cran et n'est pas rendu si l'écriture échoue
+    // ensuite (voir `numeroCourt`). Un trou dans la série vaut mieux qu'un
+    // doublon, et cela ne change pas avec un préfixe réglable.
+    const numeroCourtVente = numeroCourt(await this.prefixePiece(this.db, ctx.filialeId, 'vente'));
     return this.db.writeTransaction(async (tx) => {
       const id = this.nouvelId();
       const now = this.maintenant();
@@ -161,7 +171,7 @@ export class VentesRepository extends BaseRepository {
           await tx.execute(
             `INSERT INTO reglements_clients (id, numero, client_id, vente_id, date_reglement, montant, type_reglement, reference, caisse_id, utilisateur_id, filiale_id, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [this.nouvelId(), numeroPiece('REG'), vente.client.id, id, now, preparee.montant_encaisse,
+            [this.nouvelId(), numeroPiece(await this.prefixePiece(tx, ctx.filialeId, 'reglement_client')), vente.client.id, id, now, preparee.montant_encaisse,
              preparee.mode_paiement === 'CREDIT' ? 'ESPECES' : preparee.mode_paiement, preparee.numero, ctx.caisseId, ctx.utilisateurId, ctx.filialeId, now],
           );
         }
@@ -183,8 +193,9 @@ export class VentesRepository extends BaseRepository {
       let numeroLivraison: string | null = null;
       let numeroCourtLivraison: string | null = null;
       if (vente.livraison) {
-        numeroLivraison = numeroPiece('LIV');
-        numeroCourtLivraison = numeroCourt('LIV');
+        const prefixeLivraison = await this.prefixePiece(tx, ctx.filialeId, 'livraison');
+        numeroLivraison = numeroPiece(prefixeLivraison);
+        numeroCourtLivraison = numeroCourt(prefixeLivraison);
         await tx.execute(
           `INSERT INTO livraisons (id, numero, numero_court, vente_id, client_id, adresse_livraison, chauffeur, vehicule, statut, date_livraison_prevue, filiale_id, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'A_PREPARER', ?, ?, ?, ?)`,
@@ -298,7 +309,7 @@ export class VentesRepository extends BaseRepository {
           await tx.execute(
             `INSERT INTO reglements_clients (id, numero, client_id, vente_id, date_reglement, montant, type_reglement, reference, caisse_id, utilisateur_id, filiale_id, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [this.nouvelId(), numeroPiece('REG'), vente.client.id, venteId, now, preparee.montant_encaisse,
+            [this.nouvelId(), numeroPiece(await this.prefixePiece(tx, ctx.filialeId, 'reglement_client')), vente.client.id, venteId, now, preparee.montant_encaisse,
              preparee.mode_paiement === 'CREDIT' ? 'ESPECES' : preparee.mode_paiement, numero, caisseId || null, ctx.utilisateurId, ctx.filialeId, now],
           );
         }

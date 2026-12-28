@@ -103,13 +103,46 @@ modifications en cours sont donc embarquées, commitées ou non.
 Avant tout commit, dans cet ordre : **types → lint → tests unitaires → chaîne
 e2e complète**. Les quatre doivent être verts.
 
-Repères **mesurés le 26 décembre 2026**, à comparer : **847 tests unitaires**
-(70 fichiers, 8,6 s), **849 assertions e2e** (19 scénarios), lint à **0 erreur /
-20 avertissements**, `tsc` et `pnpm build` muets.
+Repères **mesurés le 28 décembre 2026** (après les comptes, les rôles par
+établissement, l'ouverture, la modification, la fermeture et la réouverture
+des établissements, la protection du compte superadministrateur, puis les
+comptes désactivés et les empreintes ; tests unitaires recomptés après les
+codes de refus), à
+comparer : **1 174 tests unitaires** (84 fichiers), **960 assertions e2e**
+(19 scénarios — Trésorerie et Rapports
+concluent par leur propre phrase, pas par « OK »), lint à **0 erreur / 20
+avertissements**, `tsc` muet, `pnpm build` à 2 181 kB (599 kB gzip).
 
-Date le relevé quand tu le refais. Le précédent annonçait 746 / 744 / 17 et
-n'avait pas été repris depuis : l'écart ne s'est vu qu'en recomptant, et un
-repère faux ne détecte plus rien — c'est le garde-fou qui dérive avant le code.
+Date le relevé quand tu le refais. Celui du 26 décembre annonçait 847 / 70, et
+celui d'avant 746 / 744 / 17 sans avoir été repris depuis : l'écart ne s'est vu
+qu'en recomptant, et un repère faux ne détecte plus rien — c'est le garde-fou
+qui dérive avant le code.
+
+### Tester un dépôt : le banc d'essai
+
+`infrastructure/powersync/repositories/bancEssai.ts` monte un **vrai SQLite en
+mémoire** (`node:sqlite`) derrière la façade que PowerSync présente au code
+métier — `execute`, `get`, `getOptional`, `getAll`, `writeTransaction`, avec les
+mêmes sémantiques exactes (`get` lève `Result set is empty`, une transaction qui
+lève annule tout). `new MonDepot(banc.db)`, puis on relit la base avec
+`banc.lignes(...)` et `banc.compter(...)`.
+
+Trois choses à savoir avant d'y toucher :
+
+* **le schéma est dérivé de `TABLES`**, comme `schema.ts` dérive `AppSchema` —
+  ne recopie jamais de `CREATE TABLE` dans un test, il dériverait à la
+  migration suivante ;
+* **le banc reste hors du paquet** : il n'est importé que par des `.test.ts`,
+  et `pnpm build` le confirme (aucune trace de `node:sqlite` dans `dist/`) ;
+* plusieurs méthodes déclarées `Promise<…>` **lèvent de façon synchrone** quand
+  le refus vient du domaine, avant d'ouvrir la transaction (`enregistrer` d'une
+  vente, `creerCategorie`). Le test s'écrit alors `expect(() => …).toThrow()`,
+  pas `rejects`. Tous les appelants font `try { await … }`, donc rien n'est
+  cassé — mais un `.catch()` sur le retour ne verrait rien.
+
+Un test de dépôt qui passe du premier coup ne prouve rien : **introduis la
+faute** qu'il est censé voir (inverse un signe, retire une catégorie de
+`CATEGORIES_CAISSE_VENTE`) et vérifie qu'il tombe, puis restaure.
 
 ### Les 20 avertissements, nommés
 Les compter sans les ventiler revient à ne pas les compter : un neuf se cache
@@ -167,6 +200,21 @@ session ont été prouvés ainsi ; sans cela on corrige une intuition.
   ailleurs cette révocation ne se voit pas — les autres tables sont dans le
   flux depuis le premier jour, et un refus définitif du serveur passe par
   `echecs_envoi`, qui garde la donnée et le dit.
+- **Éprouver un flux sans serveur** : le moteur du service est publié sur npm,
+  `@powersync/service-sync-rules`. L'installer dans le scratchpad, jamais dans
+  le projet. Puis :
+  - `parseSyncConfig(yaml, { defaultSchema: 'public', throwOnError: false })`
+    donne les erreurs du tableau de bord ;
+  - `config.hydrate({ hydrationState: DEFAULT_HYDRATION_STATE, sqlite: nodeSqlite(require('node:sqlite')) })`
+    rend un moteur exécutable ;
+  - sur chaque ligne d'un jeu piégé (booléens en `1n`/`0n`, comme répliqués),
+    `evaluateParameterRow` et `evaluateRow` remplissent l'index et les paquets ;
+  - `getBucketParameterQuerier({ globalParameters: new RequestParameters(new RequestJwtPayload({ sub }), {}), hasDefaultStreams: true, streams: {} })`
+    donne les paquets d'un compte.
+
+  Une centaine de lignes en tout. Fait le 27 décembre 2026 pour les comptes de
+  direction (§7 quater). Il ne dit rien de ce qui est *déployé* : voir le point
+  précédent.
 - Le symptôme jumeau, et plus facile à lire : le bandeau orange **« Les rôles
   ne sont pas encore arrivés sur ce poste »**. Il ne s'affiche que si `roles`
   n'est jamais arrivée, donc si le flux déployé est antérieur au 19 octobre.
@@ -182,6 +230,14 @@ session ont été prouvés ainsi ; sans cela on corrige une intuition.
   s'insère pousse la mise en page, et Playwright renonce faute de voir
   l'élément immobile (cas réel : `verrou.e2e.cjs`).
 - `page.pdf()` est la seule façon de vérifier les sauts de page.
+- **Une source modifiée pendant que Vite tourne — une mutation, même
+  restaurée à l'identique — impose de relancer Vite avant la chaîne.** Cas réel
+  le 28 décembre 2026 : après trois rechargements de `core/sync/echecEnvoi.ts`,
+  `horloge.e2e.cjs` échouait trois fois sur trois (bandeau jamais affiché) et
+  passait sur un Vite neuf. Explication vraisemblable, non démontrée : les
+  scénarios importent `/src/…` sans le suffixe `?t=` que Vite donne alors aux
+  modules invalidés, et chargent une seconde copie dont l'état n'est pas celui
+  de l'écran.
 
 ### Numérotation
 - Chaque pièce porte **deux numéros**. Le **long**
@@ -353,6 +409,529 @@ dans les 43 fichiers d'écran.
 
 ---
 
+## 7 bis. Les permissions : où elles s'appliquent, et où elles ne s'appliquent pas
+
+Le catalogue vit dans `core/parametres/permissions.ts` — **44 permissions**, et
+c'est lui la vérité, pas un CHECK Postgres. Trois mécanismes les font respecter,
+et il faut savoir lequel protège quoi avant d'en ajouter une.
+
+**1. La table des accès** (`core/parametres/acces.ts`) — une ligne par écran, et
+par onglet qui demande davantage. Lue par **deux** consommateurs qui doivent
+dire la même chose : `RequirePermission` (la garde de route, dans `App.tsx`,
+posée *à l'intérieur* de `MainLayout` pour que le menu reste visible pendant le
+refus) et le filtrage du menu et du sous-menu dans `MainLayout`. Les tenir
+séparés, c'était laisser une entrée visible mener à une page qui refuse.
+
+La règle de résolution tient en une phrase : **une section nommée l'emporte, une
+section inconnue hérite du droit d'entrer dans son module.** On ne nomme donc
+que les onglets qui demandent plus que de savoir lire.
+
+`permissionDuChemin` rend `null` — donc *ouvert* — pour ce qu'elle ne connaît
+pas. C'est délibéré : le tableau de bord est la page d'atterrissage de tout le
+monde, et un écran oublié reste joignable plutôt que d'enfermer quelqu'un
+dehors un samedi matin. **La sûreté n'est pas dans un refus par défaut, elle est
+dans `acces.test.ts`** — il lit les routes de `App.tsx` et les onglets de chaque
+`onglets.ts`, et échoue si une page est ajoutée sans dire qui l'ouvre, ou si une
+section nommée n'existe pas.
+
+**2. Les gestes dans les écrans** — `peut('x.y')` autour d'un bouton ou d'un
+champ, pour ce qu'aucune route ne garde. Le patron de la maison : on **masque**
+le bouton (`{peut(…) && <button…>}`), on ne le grise pas. Exception écrite au
+catalogue : `articles.prix` dit « les prix s'affichent mais ne se changent pas »,
+d'où un `readOnly`.
+
+Trois nuances qui ont demandé réflexion, à ne pas défaire sans y repenser :
+
+* la **remise du client** continue de s'appliquer sans `ventes.remise` — c'est
+  un accord commercial inscrit à sa fiche, pas un geste de caissier ; seul le
+  champ de saisie se ferme, le montant reste affiché ;
+* **montrer n'est pas gérer** — « Liste des caisses » et « Historique des
+  règlements » restent ouverts au droit de lecture du module, alors que
+  `tresorerie.caisses` et `fournisseurs.reglement` nomment des gestes. Les
+  rattacher à ces onglets fermerait la consultation à qui a le droit de
+  consulter ;
+* **annuler n'est pas valider** — `ventes.annuler` et `ventes.valider` sont deux
+  droits. Le bouton d'annulation a longtemps suivi `peutValider`, ce qui vidait
+  `ventes.annuler` de son sens.
+
+**3. Le serveur** (`a_permission()`, migration `20260927000000`) — la fonction
+est saine et c'est **la seule vraie barrière** : le poste détient déjà dans son
+SQLite local tout ce que les règles de synchronisation lui ont envoyé, et qui
+sait ouvrir les outils de développement de la WebView lit la base. Les deux
+mécanismes ci-dessus ferment la porte, pas le coffre.
+
+### Ce qui reste à faire côté serveur, et dans quel ordre
+
+`a_permission()` ne garde que **4 permissions sur 44**, et seulement sur les
+tables de paramétrage : `utilisateurs`, `roles`, `roles_permissions`,
+`parametres_filiale`, `categories_tresorerie`. Aucune table métier n'est
+protégée par permission — seulement par filiale (la RLS de `init_schema`).
+
+**Ne commence pas ce travail sans une base d'essai.** La raison est dans la
+nature locale-d'abord de l'application : une écriture refusée par le serveur ne
+se perd pas, elle atterrit dans `echecs_envoi`, *sur le poste*. Une politique
+trop serrée ne casse donc rien visiblement — elle arrête la remontée des ventes
+d'un caissier, et personne ne le voit avant le soir. Le seul scénario qui
+éprouve la synchronisation réelle, `pnpm e2e:sync`, **écrit dans la base de
+production** : il ne se lance pas sans accord explicite (voir §8).
+
+Trois dangers à vérifier avant d'écrire la moindre politique :
+
+1. **les rôles déjà en place dans la base** — les rôles livrés portent les bonnes
+   permissions, un rôle fait à la main peut n'en porter aucune ;
+2. **un poste resté en version ancienne** — son rôle ignore les permissions
+   récentes, et toutes ses écritures seraient refusées ;
+3. **l'ordre de déploiement** — la migration descend avant que les rôles aient
+   reçu leurs permissions, et l'intervalle suffit à remplir `echecs_envoi`.
+
+Ordre conseillé si la décision est prise : commencer par les trois gestes les
+plus lourds et les plus rares — `ventes.annuler`, `employes.paie`,
+`tresorerie.transfert` —, les éprouver sur une base d'essai avec un rôle qui ne
+les porte pas, puis élargir table par table. Jamais tout d'un coup.
+
+### Décisions prises le 27 décembre 2026
+
+* **On s'arrête au poste.** Le serveur reste à 4 permissions ; la migration n'a
+  pas été écrite, pour ne pas livrer un fichier SQL non éprouvé.
+* **Le prix d'achat reste modifiable** avec `articles.ecrire`. La question a été
+  posée : `articles.prix` s'intitule « Modifier les prix *de vente* », et c'est
+  la lecture littérale qui a été retenue, bien que le prix d'achat commande la
+  marge. À rouvrir si la marge se met à bouger sans explication.
+
+### Le garde-fou à ne pas casser
+
+`acces.test.ts` balaie **toutes les sources** et exige que chaque code du
+catalogue soit lu quelque part — par la table des accès ou par un `peut(…)` — et
+qu'aucun `peut(…)` ne cite un code absent du catalogue. Dix-neuf permissions
+étaient purement décoratives avant qu'il existe : l'écran des rôles promettait
+des droits qui ne s'appliquaient nulle part, et ni les types, ni le lint, ni
+aucun test ne le disaient. Si tu ajoutes une permission, ce test te rappellera
+de la brancher.
+
+---
+
+## 7 ter. La numérotation des pièces
+
+**Deux listes à ne pas confondre.** `NATURES_DOCUMENTS` (`entreprise.ts`) décrit
+les pièces **imprimées** — format, logo, papier. `NATURES_PIECES`
+(`numerotation.ts`) décrit les pièces **numérotées** — vingt-deux natures, une
+par appel à `numeroPiece`/`numeroCourt`. Les deux ne se recouvrent pas : un
+journal s'imprime sans se numéroter, une avance sur salaire se numérote sans
+modèle d'impression à elle. Les confondre est ce qui avait rendu le réglage
+décoratif : l'écran offrait huit préfixes dont trois (`FAC`, `BL`, `JRN`) ne
+commandaient aucune pièce, et taisait les quinze autres.
+
+**Un seul point de lecture** : `prefixePieceDe` (`repositories/prefixes.ts`).
+`BaseRepository.prefixePiece` n'est qu'un relais — `compteFournisseur` est un
+module de fonctions et appelle la première directement. Ne jamais revenir à un
+littéral en dur : `numeroPiece('VNT')` est précisément ce qui faisait mentir
+l'écran, qui annonce « Les pièces créées ensuite les porteront ».
+
+**Le compteur du numéro court suit le préfixe imprimé**, pas la nature
+(`sequences[prefixe]` dans `identitePoste`). Renommer ouvre donc une série
+neuve — `FCT-AN8-000001` quand `VNT-AN8-000075` s'arrête — sans doublon
+possible, et revenir à l'ancien préfixe reprend sa série où elle en était.
+C'est voulu : un préfixe différent *est* une série différente.
+
+**Deux préfixes partagés, hérités et non choisis** : `TRF` désigne un transfert
+de fonds **et** un transfert entre dépôts, `DEP` une dépense de guichet **et**
+une dépense du module Dépense. Les pièces vivent dans des journaux différents,
+rien ne se télescope en base — mais un numéro lu seul ne dit pas de quoi il
+parle. `numerotation.test.ts` fige les deux partages : le test tombera le jour
+où quelqu'un tranche, ce qui est le bon moment pour reprendre ce paragraphe.
+Trancher renumérote les pièces à venir : c'est une décision de la maison.
+
+**Les garde-fous** : `numerotation.test.ts` balaie les sources et exige la
+correspondance catalogue ↔ code **dans les deux sens** — une nature sans
+appelant est un réglage décoratif, un appelant sans nature un préfixe que le
+gérant ne peut pas régler. Et `TresorerieRepository.test.ts` vérifie qu'un
+préfixe réglé se retrouve **sur la pièce**, ce que `entreprise.e2e.cjs` refait
+à travers la vraie pile.
+
+---
+
+## 7 quater. Les comptes et les établissements
+
+Depuis le 27 décembre 2026, **le superadministrateur crée les comptes depuis
+l'application** (Paramètres → Utilisateurs → Nouveau compte), et **un rôle peut
+appartenir à un établissement**. Migration `20261227000000`. Le même jour,
+**il ouvre aussi les établissements** (Paramètres → Établissements → Nouvel
+établissement), puis les **modifie, ferme et rouvre** du même écran.
+Migrations `20261227100000` et `20261227200000` — voir plus bas.
+
+**Un compte naît sur le serveur, jamais sur le poste.** Le poste n'a que la clé
+`anon` : il ne peut pas écrire dans Supabase Auth. La fonction SQL
+`creer_compte` (security definer) le fait à sa place, et elle refuse tout
+appelant qui n'est pas superadministrateur. C'est un appel en ligne
+(`infrastructure/supabase/comptes.ts`), **pas** une écriture locale-d'abord :
+sans réseau rien ne part, rien n'attend dans `ps_crud`, l'écran le dit. La
+fiche redescend ensuite par la synchronisation. Le mot de passe est provisoire,
+affiché en clair pour être transmis, et `doit_changer_mot_de_passe` oblige le
+titulaire à en choisir un à la première connexion.
+
+Choix fait avec l'utilisateur : une **fonction SQL** plutôt qu'une Edge
+Function. Elle écrit dans `auth.users` comme le font déjà le compte livré
+(20260927000000) et `reinitialiser_essais.sql` — trois endroits à reprendre
+ensemble si Supabase change les colonnes d'`auth.users`.
+
+**Le « rattachement » d'un compte** : un établissement (la maison mère est une
+ligne de `filiales`, `type = 'MAISON_MERE'`), ou `DIRECTION` — aucun, il les
+voit tous. Dans les fenêtres de compte, **l'établissement se choisit avant le
+rôle**, parce qu'il décide des rôles proposés (`rolesPourRattachement`) :
+direction → les rôles « toutes les filiales » ; établissement → les rôles de
+toute la maison et les siens. `ChampsRattachement` porte ce couple pour la
+création comme pour l'affectation.
+
+**Un rôle propre à un établissement** (`roles.filiale_id`) :
+- n'est proposé, et le serveur ne l'accepte, que pour un compte de cet
+  établissement ; sans établissement nommé, il y rattache le compte ;
+- porte le code de l'établissement (`role_bke_chef_de_comptoir`) — le code est
+  unique dans toute la maison ;
+- ne se rattache pas tant que des comptes d'ailleurs le portent ;
+- jamais pour un rôle « toutes les filiales » (CHECK
+  `roles_direction_sans_etablissement`), jamais pour un rôle livré (CHECK
+  `roles_systeme_communs`).
+
+**Au passage, une brèche fermée** : le directeur général (qui a
+`parametres.utilisateurs` sans `parametres.roles`) pouvait se donner le rôle
+superadministrateur. Ce rôle ne se donne et ne se retire plus que par un
+superadministrateur — côté serveur (`utilisateurs_aligner_role`) et côté écran
+(le rôle n'est pas proposé).
+
+**Comment c'est éprouvé** — le serveur n'est pas joignable en essai, et
+`e2e:sync` écrit en production. La migration a donc été rejouée sur un
+**Postgres jetable** (Postgres.app 13.18, dans le scratchpad de la session —
+scripts non conservés dans le dépôt) avec une
+imitation minimale du schéma `auth` : les 25 migrations existantes, la graine,
+puis celle-ci, deux fois (elle est rejouable). 35 assertions en SQL, sessions
+superadmin / directeur / anonyme simulées par `request.jwt.claim.sub`, et deux
+mutations de la migration qui tombent chacune sur son essai. Ce qui **n'est pas**
+éprouvé : qu'un compte ainsi créé se connecte face au vrai GoTrue — même méthode
+que le compte livré, qui se connecte, mais à vérifier au premier compte créé.
+Côté poste, les refus de l'écran sont ceux du serveur **mot pour mot** : des
+tests lisent la migration et y cherchent chaque phrase (`etablissements.test.ts`,
+`comptes.test.ts`).
+
+**Un établissement naît sur le serveur, lui aussi** — `creer_etablissement`
+(security definer, superadministrateur seul), appelée en ligne
+(`infrastructure/supabase/etablissements.ts`). Les deux appels partagent
+`appelerFonctionServeur` (hors ligne dit tout de suite, refus traduits par
+`core/parametres/refusServeur.ts`). Pourquoi pas une écriture locale : le code
+doit être unique parmi **tous** les établissements, fermés compris, qu'un poste
+n'a peut-être pas tous reçus ; et l'établissement doit
+naître **avec** son dépôt `DEP-01` et sa caisse `C01` — sans eux le point de
+vente refuse de s'ouvrir —, d'un seul geste ou pas du tout. Les déclencheurs
+existants font le reste : fiche `parametres_filiale` (20261025000000) et
+`acces_filiales` des directeurs (20260916100000). Pas de familles d'articles :
+l'import du catalogue crée celles qu'il rencontre.
+
+Règles, dites par l'écran avant l'envoi et par le serveur dans les mêmes mots
+(`creationEtablissement.test.ts` lit la migration) : code de **2 à 6 lettres ou
+chiffres**, en capitales, unique ; nom unique aux majuscules près. Le code se
+propose d'après le nom (`proposerCodeEtablissement` : trois lettres du mot qui
+nomme le lieu, « Maison mère » → MM) tant qu'on ne l'a pas tapé. **Une seconde
+maison mère est permise** — l'utilisateur a demandé de pouvoir créer « filiales
+ou maison mères » ; l'écran rappelle seulement celle qui existe.
+
+La migration resserre aussi la RLS de `filiales` : l'écriture, ouverte à tout
+compte de direction depuis 20260916000000, est réservée au superadministrateur.
+Aucun écran n'écrivait la table.
+
+Éprouvé de la même façon sur le Postgres jetable : 27 migrations et la graine,
+37 assertions (création et ses suites, seconde maison mère, onze refus,
+appelants refusés, tout-ou-rien quand la caisse échoue, RLS directeur /
+superadmin), la migration rejouée, et trois mutations (garde superadmin,
+politique RLS, dépôt oublié) qui tombent chacune. Les 35 essais des comptes
+repassent sur la même base. **Non éprouvé** : le message « vient d'être pris »,
+qui ne sert qu'en cas de course entre deux superadministrateurs.
+
+**Modifier, fermer, rouvrir** — `modifier_etablissement`,
+`fermer_etablissement`, `rouvrir_etablissement` (migration `20261227200000`),
+superadministrateur seul, en ligne comme la création, même
+`appelerFonctionServeur`.
+- **Modifier** : nom, type, coordonnées. **Jamais le code** : il entre dans
+  celui des rôles propres (`role_bke_…`). Le formulaire le montre figé et ne le
+  valide plus (un code posé à la main dans le SQL Editor peut ne pas suivre la
+  règle). La fiche `parametres_filiale` **suit** le nom commercial, l'adresse,
+  la ville et le téléphone **tant qu'ils valent encore l'ancienne valeur de
+  l'établissement** — ce qui a été réglé à part dans *Entreprise & filiales*
+  reste ; la raison sociale ne bouge jamais. Rien de changé, rien d'écrit.
+  Un établissement fermé ne se modifie pas : le rouvrir d'abord.
+- **Fermer** : `est_active = false`, rien n'est effacé. `trg_filiales_acces_directeurs`
+  le retire du périmètre des directeurs : **ses données quittent les postes**,
+  y compris son historique dans la consolidation, et reviennent s'il rouvre.
+  Choix délibéré, conforme au modèle d'origine (« directeur → filiales
+  actives »). Refusé tant qu'**un compte actif** y est rattaché (il se
+  connecterait à un établissement que personne ne voit plus), tant qu'**un
+  transfert de stock ou d'espèces est en route** depuis ou vers lui (personne
+  ne le réceptionnerait), et pour **le dernier établissement ouvert**. Le stock,
+  la caisse, les créances et les dettes qui restent ne bloquent pas (un
+  sinistre, une fermeture provisoire) : la fenêtre les chiffre, lus dans la
+  base locale (`BILAN_FERMETURE_QUERY`, éprouvée sur SQLite réel), et demande
+  de taper le code pour confirmer.
+- **Rouvrir** : `est_active = true`, les directeurs le retrouvent. Ses comptes
+  désactivés le restent — on les réactive un par un.
+- **Le flux de synchronisation envoie désormais tout l'annuaire, fermés
+  compris** (`SELECT * FROM filiales`, sans `WHERE est_active`) : la liste des
+  fermés et leur bouton « Rouvrir » en dépendent, et un rôle ou un transfert
+  ancien continue de nommer son établissement. Les listes de choix filtraient
+  déjà `est_actif` (`useFilialeCourante`, `ChampsRattachement`, rôles,
+  pilotage, Entreprise). **À redéployer dans PowerSync avec la migration.**
+- `useFilialeCourante` ramène au groupe un directeur dont la filiale choisie a
+  été fermée (`filialeRegardee`) : sans cela, « Groupe » au sélecteur sur des
+  écrans vides.
+
+Éprouvé sur le Postgres jetable : 28 migrations et la graine, **44
+assertions** (modification et suivi de la fiche, champ réglé à part conservé,
+raison sociale intacte, onze refus, comptes actifs nommés, transferts de stock
+et d'espèces, dernier ouvert, accès des directeurs retiré puis rendu, rien
+d'effacé, appelants refusés), la migration rejouée deux fois, et **six
+mutations** (comptes, garde superadmin, champ personnalisé écrasé, écriture sans
+changement, dernier ouvert, transferts d'espèces) qui tombent chacune. Les 35
+essais des comptes et les 37 de la création repassent. **Non éprouvé** : face au
+vrai serveur, et le flux redéployé. **Pas fait** : supprimer un établissement
+(jamais — il porte des pièces).
+
+**Les comptes de direction arrivent chez le superadministrateur** (flux
+seulement, aucune migration). Un compte de direction n'a pas de filiale : la
+requête `utilisateurs WHERE filiale_id IN mes_filiales` ne l'envoyait à
+personne, et le superadministrateur ne voyait pas dans sa liste les directeurs
+qu'il venait de créer. `sync-streams.yaml` ajoute
+`SELECT * FROM utilisateurs WHERE profil = 'DIRECTEUR' AND profil IN direction_si_superadmin`,
+où `direction_si_superadmin` rend « DIRECTEUR » au seul superadministrateur
+actif — même définition que `est_superadmin()`. Les comptes désactivés
+viennent aussi : c'est là qu'on les réactive.
+
+Choix fait avec l'utilisateur (« pour que les comptes de direction
+apparaissent dans la liste du superadmin ») : **le superadministrateur seul,
+pas les directeurs généraux**, alors que la RLS laisserait ceux-ci lire tous
+les comptes. Deux raisons. L'`empreinte_hors_ligne` du superadministrateur ne
+quitte pas son poste — tout compte qui descend sur un poste peut l'ouvrir hors
+ligne, c'est le principe de 20260917000000. Et, au moment du choix, le
+serveur ne protégeait que le *rôle* superadministrateur, pas son compte —
+c'est fait depuis (20261228000000, ci-dessous). Un directeur général voit donc
+les comptes des établissements, pas ceux
+des autres directeurs. Les comptes d'un établissement fermé (forcément
+désactivés) ne descendent chez personne : on le rouvre, et ils reviennent.
+
+Éprouvé **avec le moteur de PowerSync lui-même**, sans serveur : le paquet npm
+`@powersync/service-sync-rules` (0.45.6, celui du service, installé dans le
+scratchpad, **pas** une dépendance du projet). `parseSyncConfig` lit le fichier
+entier sans erreur ni avertissement. Ensuite, `evaluateParameterRow` /
+`evaluateRow` rangent huit comptes piégés, et `getBucketParameterQuerier`
+calcule ce que chacun reçoit. Les huit comptes : superadmin, superadmin
+désactivé, directeur général, directeur désactivé, deux gérants, un caissier,
+un caissier d'un établissement fermé. L'ancien fichier échoue sur l'attendu, le
+nouveau le suit. Trois mutations tombent : compte désactivé admis, condition de
+rôle ôtée, `est_superadmin` ôté. Deux conditions ne se prouvent pas par les
+données, et c'est voulu : `profil = 'DIRECTEUR'` côté données évite au service
+des paquets que personne ne demande, et « rôle actif » vise un état que le
+serveur interdit. Le même outil a confirmé que `IN (SELECT …)` sur la table
+même du flux, la sous-requête imbriquée et la jointure sont acceptés, et qu'un
+`EXISTS` est refusé. **Non éprouvé** : la version du moteur que fait tourner
+l'instance PowerSync, et le flux redéployé.
+
+**Le compte du superadministrateur ne s'administre que par un
+superadministrateur** (28 décembre 2026, migration `20261228000000`, à la
+demande de l'utilisateur). Deux gardes existaient : le rôle ne se donne et ne
+se retire que par un superadministrateur (`utilisateurs_aligner_role`,
+20261227000000), et il en reste toujours un actif (`garder_un_superadmin`,
+20260927000000, déclencheur différé qui vaut même pour la console). Le compte,
+lui, était ouvert à tout `est_directeur()` ou porteur de
+`parametres.utilisateurs` : adresse, nom, drapeau « mot de passe à changer »,
+désactivation dès qu'il y a un second superadministrateur, et surtout
+`empreinte_hors_ligne` — poser la sienne ouvrait hors ligne le poste du
+superadministrateur sous son nom. `utilisateurs_proteger_colonnes` (passée en
+`security definer`) refuse désormais, sur un compte qui porte le rôle :
+
+- toute modification de la fiche par qui n'est pas superadministrateur
+  **actif** — le titulaire désactivé ne se rétablit donc pas lui-même ; il
+  garde le droit de baisser son propre drapeau ;
+- l'écriture de l'empreinte par quiconque d'autre que le titulaire, autre
+  superadministrateur compris. Le poste n'écrit jamais que la sienne
+  (`publierEmpreinte`, `changerMotDePasse`).
+
+Sans session (console, tâche serveur), rien de cela ne s'applique.
+
+Une troisième règle avait d'abord été écrite, « le dernier
+superadministrateur actif reste en place » : l'essai a buté sur
+`garder_un_superadmin`, qui la porte déjà. Retirée. Et ce qui avait été dit à
+l'utilisateur (« un directeur général peut désactiver le superadministrateur »)
+n'était vrai qu'à partir de deux superadministrateurs : avec un seul, la garde
+différée refusait déjà — rectifié auprès de lui.
+
+Le poste reflète la règle : `gestesSurCompte` (core/parametres/utilisateurs)
+décide des trois boutons de la ligne — Rôle, clé, cadenas. Sur un compte ★,
+rien pour qui n'est pas superadministrateur ; et toujours pas de cadenas sur
+soi. Le flux n'envoie de toute façon ce compte qu'au superadministrateur : la
+règle tient pour le jour où on l'élargirait.
+
+Éprouvé sur la base jetable (`sql/40_essais_compte_superadmin.sql`,
+37 vérifications ; essai rouge avant la migration — le directeur général
+désactivait le superadministrateur) ; les trois essais précédents (comptes,
+création, gestion des établissements) repassent ; la migration se rejoue.
+Cinq mutations tombent toutes : règle de l'empreinte ôtée, règle de la fiche
+ôtée, `est_superadmin()` remplacé par `est_directeur()`, exception du
+titulaire ôtée sur le drapeau, puis sur l'empreinte. Côté poste, six tests
+unitaires, quatre vérifications e2e (paramètres) et deux mutations du
+branchement de l'écran (regard toujours superadministrateur ; `moi` oublié),
+détectées. **Non éprouvé** : la migration appliquée sur Supabase.
+
+*Revu le même jour par 20261228100000* (ci-dessous) : l'empreinte d'autrui
+est **ignorée** au lieu d'être refusée, et pour tous les comptes ; un
+titulaire désactivé n'écrit plus rien, pas même son drapeau ; les refus de la
+fiche portent le code `42501`. L'essai 40 a été remis à ces règles.
+
+**Un compte désactivé ne peut plus rien face au serveur ; une empreinte
+n'appartient qu'à son titulaire** (28 décembre 2026, migration
+`20261228100000`, à la demande de l'utilisateur).
+
+- `current_profil()` et `current_filiale_id()` lisent désormais `and
+  est_actif` (`est_directeur()` suit). Un compte désactivé ne lit plus que sa
+  fiche — le poste y lit « Compte désactivé » à la connexion — et ce que la
+  RLS ouvre à tous (`filiales`, `roles`, `roles_permissions`,
+  `parametres_filiale` : `using (true)`).
+- Ses **écritures** sont refusées par `refuser_compte_desactive`, un
+  déclencheur **par instruction** posé sur chacune des 37 tables du schéma
+  public, et non par la seule RLS. La RLS écarte **sans bruit** un UPDATE ou
+  un DELETE hors droits (0 ligne, pas d'erreur) ; or la file d'un poste part
+  avec le jeton de la dernière connexion en ligne, et sur un poste partagé
+  ce sont des écritures de collègues actifs : elles auraient disparu sans
+  trace. La garde passe même quand aucune ligne n'est visée, et avant la RLS.
+- Elle lève **`28000`**, que `estEchecDefinitif` laisse réessayer : la file
+  attend, intacte, et part avec le jeton du prochain compte actif connecté en
+  ligne. `estCompteDesactive` (core/sync) le reconnaît ; le bandeau dit
+  « Compte désactivé · N en attente » et quoi faire. Les écritures faites sur
+  le poste après la désactivation partent donc, elles aussi, sous la session
+  suivante — l'`utilisateur_id` des lignes dit qui les a faites.
+- Elle juge la **requête**, pas ce que le serveur écrit en conséquence :
+  `pg_trigger_depth() > 1` passe. Sans cela, un compte qui se désactive est
+  arrêté par le recalcul d'`acces_filiales`, avec un motif faux (l'essai 40 l'a
+  montré : le dernier superadministrateur recevait « Compte désactivé » au
+  lieu de « au moins un superadministrateur actif »). Une fonction appelée
+  par un compte désactivé passe, elle, par la garde (profondeur 1).
+- L'empreinte écrite par un autre que son titulaire est **ignorée**
+  (`new.empreinte_hors_ligne := old…`), pas refusée : le poste n'écrit que
+  celle de qui vient de se connecter, mais elle peut partir avec le jeton du
+  suivant. La dette notée la veille disait qu'un refus irait dans
+  `echecs_envoi` : c'était faux — sans code, un refus est `P0001`, rejoué
+  sans fin, et toute la file du poste se bloque. Dans la même écriture, le
+  drapeau « mot de passe à changer » suit, lui, les règles d'administration.
+- Les trois refus de `utilisateurs_proteger_colonnes` portent `42501` : mis de
+  côté avec leur motif au lieu de bloquer la file.
+
+Éprouvé sur la base jetable (`sql/50_essais_compte_desactive_empreinte.sql`,
+59 vérifications ; rouge avant la migration, dès « il n'est plus directeur
+pour la RLS ») : lecture coupée, chaque écriture refusée en `28000` — y
+compris l'UPDATE qui ne vise aucune ligne et l'upsert —, **chacune des 37
+tables** refuse et porte la garde, comptes actifs et console non gênés,
+réactivation qui rend les droits, auto-désactivation qui passe, empreinte
+d'autrui ignorée (gérant, directeur, superadministrateur), la sienne posée.
+Les essais 10, 20, 30 et 40 (revu) repassent ; la migration se rejoue. Dix
+mutations tombent toutes : `est_actif` ôté de l'une ou l'autre fonction, une
+table sans garde, profondeur ôtée ou toujours ignorée, garde en `42501`,
+empreinte libre (pour tous ; pour le superadministrateur), refus de la fiche
+et du compte superadministrateur sans code. Côté poste, six tests unitaires
+(`estCompteDesactive`, explication, bandeau), quatre vérifications e2e
+(`echecs.e2e.cjs` : un 403 `28000` laisse la file intacte et ne met rien de
+côté) et deux mutations détectées (28000 pris pour définitif ; non reconnu).
+**Non éprouvé** : la migration appliquée sur Supabase ; le bandeau sous un
+vrai PowerSync (le code survit parce que `enableMultiTabs: false` garde la
+synchronisation dans la page — en multi-onglets, `serializeError` ne garde
+que nom et message, et le bandeau retomberait sur « Envoi bloqué » avec le
+message du serveur, qui reste explicite).
+
+**Les fonctions internes du serveur ne sont plus des routes de l'API** (28
+décembre 2026, migration `20261228200000`, à la demande de l'utilisateur).
+
+- PostgREST laisse appeler toute fonction que le rôle peut exécuter, et
+  Supabase donne d'office `execute` à `anon` **et** à `authenticated` sur
+  chaque fonction de public (privilèges par défaut, en plus de `PUBLIC`) :
+  retirer à `public` seul ne ferme rien. La migration retire les trois, pour
+  `rafraichir_fenetre_historique(integer)`, `recalculer_acces_filiales(uuid)`,
+  `appliquer_cumul_client` et `appliquer_cumul_fournisseur`.
+- Qui les appelle encore : pg_cron (`fenetre_historique`, sous `postgres`,
+  propriétaire) et six fonctions de déclencheur, toutes `security definer`
+  (`cumuler_vente_client`, `cumuler_reglement_client`,
+  `cumuler_commande_fournisseur`, `cumuler_reglement_fournisseur`,
+  `trg_utilisateur_acces_filiales`, `trg_filiale_acces_directeurs`) : un
+  definer appelle avec les droits de son propriétaire. Le poste n'en appelle
+  aucune (`appelerFonctionServeur` ne sert qu'à `creer_compte` et aux quatre
+  routes des établissements).
+- La migration se vérifie, en un seul bloc `do` (atomique), et s'arrête sans
+  rien changer si : une fonction **non** definer de public appelle l'une des
+  quatre (base modifiée à la main) ; un droit reste après le retrait ; un
+  rendez-vous `cron.job` qui l'appelle tourne sous un rôle qui ne pourrait
+  plus l'exécuter.
+- La question de l'utilisateur était « l'application restera-t-elle à jour à
+  chaque enregistrement ? » : oui — PowerSync suit la réplication logique
+  (publication `powersync`), et `dans_fenetre` vaut `true` à la création ; la
+  fonction ne fait que le ménage nocturne des pièces soldées de plus de douze
+  mois.
+
+Le socle de la base jetable imite désormais ces privilèges par défaut
+(`alter default privileges in schema public grant execute on functions to
+anon, authenticated`) : sans cela, un retrait à `public` seul y aurait paru
+suffire. Éprouvé (`sql/60_essais_fonctions_internes.sql`, 48 vérifications) :
+rouge avant la migration (anon appelait `rafraichir_fenetre_historique(0)`) ;
+après, anon, caissière, gérant, directeur et superadministrateur refusés en
+`42501` sur les quatre, et rien n'a bougé ; le passage quotidien sous
+postgres sort la vente soldée de deux ans et garde la due ; vente,
+modification, règlement (client), réception et règlement (fournisseur),
+création, désactivation et réactivation d'un compte, ouverture d'un
+établissement et écriture directe de `filiales.est_active` par le
+superadministrateur mettent toujours le serveur à jour ; inventaire exact de
+ce que `anon` (cinq fonctions de lecture des droits) et `authenticated` (les
+mêmes et les cinq routes du poste) atteignent. Les essais 10 à 50 repassent
+sur le socle revu (l'essai 50 appelait `recalculer_acces_filiales` en compte
+désactivé : une fonction d'essai qui écrit en tient lieu). Rejouée deux fois
+avec un faux `cron.job` sous postgres. Treize mutations tombent toutes, dont
+quatre qui passent un déclencheur en `security invoker` (vente, commande,
+compte, établissement : `permission denied` au geste correspondant), et les
+trois contrôles de la migration ôtés un à un. **Non éprouvé** : la migration
+appliquée sur Supabase ; le rendez-vous réel (`cron.job_run_details`).
+
+**Les refus des déclencheurs portent un code** (28 décembre 2026, migration
+`20261228300000`, à la demande de l'utilisateur).
+
+- Quatre fonctions de déclencheur refusaient sans code (13 refus) :
+  `utilisateurs_aligner_role`, `roles_proteger`, `roles_permissions_proteger`,
+  `garder_un_superadmin`. Reprises à l'identique (corps tirés de la base
+  jetable, seule la clause `using errcode` ajoutée, vérifié par différence) :
+  `42501` donner/retirer le rôle superadministrateur sans l'être ; `23503`
+  rôle inconnu ; `23502` rôle d'établissement sans établissement ; `23001`
+  rôle encore affecté, ou rattaché là où ses porteurs ne sont pas ; `23514`
+  rôle désactivé, propre à un autre établissement, champs figés d'un rôle
+  livré, superadministrateur désactivé, permission au superadministrateur ;
+  `23000` suppression d'un rôle livré, dernier superadministrateur actif.
+- **Les fonctions appelées en direct gardent `P0001`, à dessein** :
+  `messageRefusServeur` (`refusServeur.ts`) affiche tel quel le message d'un
+  `P0001`, mais remplace celui d'un `42501` par la phrase `reservee` et
+  préfixe les autres. Le seul refus de déclencheur que `creer_compte`
+  rencontre (rôle désactivé entre l'ouverture du formulaire et l'envoi ;
+  l'écran ne propose que des rôles actifs) s'affiche désormais préfixé de
+  « … a été refusée par le serveur : ».
+- Les postes installés lisent déjà ces codes (`CODES_DEFINITIFS` est dans le
+  commit `a07cb3b`) : la migration n'attend rien d'eux.
+- Filet durable, dans le dépôt : `echecEnvoi.test.ts` lit toutes les
+  migrations et exige que chaque `errcode` posé soit mis de côté ou fasse
+  attendre la file (mutation `23502` → `QP001` détectée).
+
+Éprouvé (`sql/70_essais_codes_refus.sql`, 20 vérifications) : rouge avant
+(`P0001`) ; une variante qui tolère `P0001` a d'abord prouvé que les treize
+messages attendus sont exacts et atteints par des écritures directes (chemin
+de la file : directeur sur `utilisateurs`, superadministrateur sur `roles`,
+`roles_permissions`, sa propre fiche avec `set constraints all immediate`).
+Après : code et message mot pour mot pour les treize ; inventaire (aucun
+déclencheur de public sans code, tous les codes dans les classes lues) ;
+fonctions directes encore sans code, `creer_compte` refusé en `P0001` ; les
+gestes permis passent. Les essais 10 à 60 repassent, la migration se rejoue.
+Huit mutations tombent (code ôté, message retouché, code non lu, droits pris
+pour une règle, fonction oubliée ×2, futur déclencheur sans code, `23001`
+pris pour `23503`). **Non éprouvé** : la migration appliquée sur Supabase.
+
+---
+
 ## 8. Sécurité — contraintes permanentes
 
 - **Le `.env` est gravé dans l'installeur Windows** (URL Supabase, clé anon,
@@ -367,6 +946,35 @@ dans les 43 fichiers d'écran.
   `supabase/outils/reinitialiser_essais.sql`). Le mot de passe superadmin
   semé est public et l'application force son changement à la première
   connexion.
+- **Couper les inscriptions libres** dans Supabase (*Authentication → Sign In /
+  Providers → Allow new users to sign up*). `handle_new_auth_user` croit les
+  métadonnées du compte : une inscription libre avec `"role": "role_superadmin"`
+  donne un superadministrateur — **vérifié sur la base jetable le 27 décembre
+  2026**. Le réglage du projet n'a pas pu être lu d'ici. La création depuis
+  l'application (`creer_compte`) et depuis *Add user* ne passe pas par
+  l'inscription. Fermer aussi le trou dans le code (n'accorder rôle et profil
+  que dans `creer_compte`) casserait la création par le dashboard et
+  `reinitialiser_essais.sql` : question posée, pas tranchée.
+- **Toute table créée dans le schéma public reçoit la garde des comptes
+  désactivés** dans sa migration : `select
+  public.poser_garde_compte_desactive('public.<table>');`. Sans elle, un
+  compte désactivé y écrit par l'API. L'essai 50 le détecte (« chaque table du
+  schéma public porte la garde »), à condition de le rejouer.
+- **Un refus de déclencheur porte un code.** `raise exception '…'` sans code
+  lève `P0001`, que le poste rejoue sans fin : sa file entière se bloque.
+  `42501` pour un refus de droits (le poste le met de côté), `28000` pour un
+  compte désactivé (la file attend), classe `23` pour une règle de données.
+  `echecEnvoi.test.ts` refuse tout code qu'il ne lit pas, mais ne voit pas un
+  refus **sans** code : l'essai 70 en tient l'inventaire. Exception voulue :
+  les fonctions appelées en direct (`creer_compte`…) refusent en `P0001`,
+  dont `refusServeur.ts` affiche le message tel quel.
+- **Une fonction du schéma public est une route de l'API.** Supabase donne
+  d'office `execute` à `anon` et `authenticated`. Une fonction interne
+  (appelée par un déclencheur ou pg_cron) reçoit dans sa migration `revoke all
+  on function … from public, anon, authenticated`, et ses appelants sont
+  `security definer` ; une route du poste (`creer_compte`…) perd `anon`
+  seulement. `create or replace` garde les droits, `drop` + `create` les
+  rouvre. L'essai 60 tient l'inventaire exact de ce que chaque rôle atteint.
 
 ---
 
@@ -388,6 +996,16 @@ pagination de vingt écrans, impression reprise de bout en bout.
 
 ### Resté en suspens
 
+0. **Les migrations `20261227000000` à `20261228100000` sont appliquées
+   sur Supabase** — dit par l'utilisateur le 28 décembre 2026, non vérifié
+   d'ici. **Restent `20261228200000`** (fonctions internes fermées) **puis
+   `20261228300000`** (codes des refus), qui n'attendent rien du poste. **`supabase/sync-streams.yaml` doit être
+   redéployé dans PowerSync** : l'utilisateur ne l'a pas confirmé, le lui
+   demander. Sans le flux, un établissement fermé disparaît de l'écran au
+   lieu d'y attendre qu'on le rouvre, et les comptes de direction n'arrivent
+   pas dans la liste du superadministrateur. Le CHANGELOG n'a pas
+   encore de section pour cette version : la dater avec l'installeur, et y
+   écrire ces consignes.
 1. **L'impression sous WebView2** n'a jamais été vérifiée sur un vrai poste
    Windows. C'est le point le plus important.
 2. **L'habillage est terminé** : tous les modules ont leur bandeau `Carte` et
@@ -432,6 +1050,10 @@ Ne pas décider seul ; les reposer si le sujet revient.
 - Les catégories de trésorerie doivent-elles être partagées entre filiales ?
 - Le compte d'une liste doit-il aussi figurer **au-dessus** du tableau ?
 - Faut-il pouvoir fermer le rapport des marges à un gérant (permission dédiée) ?
+  *La question reste ouverte, mais sa prémisse a changé le 27 décembre 2026 :
+  le rapport se ferme désormais pour de bon à qui n'a pas `consolidation.lire`
+  (garde de route), là où seule l'entrée de menu disparaissait. Ce qui manque
+  est un droit **distinct** de celui de la consolidation, pas un verrou.*
 - *Transfert entre filiales* doit-il ouvrir directement sur *Historique* ?
 - La dormance par défaut : 180 jours au lieu de 90 ?
 - Les entrées en stock doivent-elles apparaître dans *Historiques → Commandes
@@ -445,10 +1067,22 @@ Ne pas décider seul ; les reposer si le sujet revient.
 
 ### Dettes connues, non corrigées
 
+- **Un poste dont le compte de session est désactivé, file vide, se vide sans
+  dire pourquoi.** `acces_filiales` du compte est vidé à la désactivation : à
+  la synchronisation suivante, le flux ne lui envoie plus rien et les données
+  locales disparaissent, jusqu'à ce qu'un compte actif se reconnecte en ligne
+  (elles reviennent alors ; rien n'est perdu, la file étant vide). Antérieur
+  à 20261228100000, qui ne change rien à ce cas ; le bandeau ne le nomme pas.
+  Déduit du flux (`mes_filiales`) et de PowerSync, qui retire les données des
+  seaux qu'il ne reçoit plus : **non éprouvé**.
+
 - `audit.e2e.cjs:71` et quatre attentes de `horloge.e2e.cjs` sont fragiles.
   (`verrou.e2e.cjs` l'était aussi — l'assertion sur le nom de la filiale
   attend désormais ce qu'elle lit.)
 - `supabase/sync-streams_old.yaml` traîne ; à supprimer ou renommer.
+- `apps/desktop/src-tauri/Cargo.lock` et `supabase/sync-streams_old.yaml` sont
+  **suivis par Git** depuis le 7 novembre, contre la règle du §2 qui demande de
+  les laisser non commités. Ni l'un ni l'autre n'est dans `.gitignore`.
 
 ---
 

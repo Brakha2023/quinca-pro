@@ -6,7 +6,6 @@ import { formaterFcfa, formaterPourcentage } from '../../../core/commun/prix';
 import { consolider, fenetrePilotage, type Periode } from '../../../core/pilotage';
 import { exporterExcel } from '../../../infrastructure/desktop/exporterExcel';
 import { useFilialeCourante } from '../../auth/useFilialeCourante';
-import { usePermissions } from '../../auth/usePermissions';
 import SelecteurPeriode from '../../features/pilotage/SelecteurPeriode';
 import TableauDeBord from '../../features/pilotage/TableauDeBord';
 import TableauDeBordDocument from '../../features/pilotage/TableauDeBordDocument';
@@ -27,7 +26,6 @@ import { useNotifier } from '../../notifications/useNotifier';
  */
 export default function ConsolidationPage() {
   const { estDirecteur, filialeId, filiale, setFilialeId } = useFilialeCourante();
-  const { peut } = usePermissions();
   const notifier = useNotifier();
   const [periode, setPeriode] = useState<Periode>('MOIS');
   const [apercu, setApercu] = useState(false);
@@ -41,16 +39,11 @@ export default function ConsolidationPage() {
   // une filiale : c'est ce qui permet de situer la filiale dans l'ensemble.
   const groupe = useMemo(() => consolider(filiales), [filiales]);
 
-  // La page lit des chiffres de toutes les filiales : sans la permission de
-  // consolidation, elle n'a rien à montrer.
-  if (!peut('consolidation.lire')) {
-    return (
-      <div className="rounded-xl border border-neutral-200 bg-white py-16 text-center shadow-sm">
-        <p className="text-lg text-neutral-700">La consolidation ne vous est pas ouverte.</p>
-        <p className="mt-1 text-sm text-neutral-500">Votre filiale : {filiale?.nom ?? '—'}</p>
-      </div>
-    );
-  }
+  /*
+   * Le refus de cet écran est porté par `RequirePermission`, à la route, avec
+   * la phrase que cette page disait avant lui (`ACCES_ECRANS`, champ `refus`).
+   * La garder ici en double aurait laissé les deux formulations diverger.
+   */
 
   const exporter = async () => {
     try {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { usePowerSync } from '@powersync/react';
 import { ArchiveBoxIcon, InboxStackIcon, MinusIcon, PlusIcon, TrashIcon, TruckIcon, UserIcon } from '@heroicons/react/24/outline';
 import type { ClientRow } from '@quinca/shared-types';
+import { usePermissions } from '../../auth/usePermissions';
 import { clientFromRow } from '../../../core/clients';
 import {
   calculerLigne, calculerTotaux, libelleBrouillon,
@@ -39,6 +40,7 @@ interface Props {
  */
 export default function TicketPanel({ ctx, depot, format, peutForcerStock }: Props) {
   const { lignes, client, remise, remiseAuto, setRemise, modifierQuantite, supprimerLigne, viderPanier, reprendreBrouillon } = usePOSStore();
+  const { peut } = usePermissions();
   const db = usePowerSync();
   const repository = useRepository(BrouillonsRepository);
   const { brouillons } = useBrouillons(ctx.filialeId);
@@ -172,15 +174,29 @@ export default function TicketPanel({ ctx, depot, format, peutForcerStock }: Pro
               )}
             </label>
             <div className="flex items-center gap-1">
-              <ChampMontant
-                id="remise-vente"
-                valeur={remise}
-                onChange={setRemise}
-                zeroVide
-                placeholder="0"
-                data-testid="remise-globale"
-                className="w-28 rounded border border-neutral-200 px-2 py-1 text-right font-mono text-sm"
-              />
+              {/*
+                Accorder une remise est un droit (`ventes.remise`). Sans lui, le
+                champ ne se saisit pas — mais le montant reste **affiché**, et
+                la remise que porte le client continue de s'appliquer : c'est un
+                accord commercial inscrit à sa fiche, pas un geste de caissier.
+                La masquer ferait croire à un prix plein et ferait encaisser
+                plus que le ticket.
+              */}
+              {peut('ventes.remise') ? (
+                <ChampMontant
+                  id="remise-vente"
+                  valeur={remise}
+                  onChange={setRemise}
+                  zeroVide
+                  placeholder="0"
+                  data-testid="remise-globale"
+                  className="w-28 rounded border border-neutral-200 px-2 py-1 text-right font-mono text-sm"
+                />
+              ) : (
+                <span className="w-28 px-2 py-1 text-right font-mono text-sm text-neutral-700" data-testid="remise-globale-lecture">
+                  {formaterFcfa(remise)}
+                </span>
+              )}
               <span className="text-xs text-neutral-400">F</span>
             </div>
           </div>

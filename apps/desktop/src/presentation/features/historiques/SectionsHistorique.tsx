@@ -41,8 +41,9 @@ function HistoriqueVentes({ section, filialeId, filiale, filtres, affichage }: P
       section={section} pieces={pieces} isLoading={isLoading} filiale={filiale} filtres={affichage}
       onOuvrir={(p) => setOuverte(brut.find((v) => v.id === p.id) ?? null)}
     >
-      {/* L'historique relit les ventes ; l'annulation reste au module Ventes. */}
-      {ouverte && <VenteDetailsModal vente={ouverte} filialeId={filialeId} peutValider={false} onClose={() => setOuverte(null)} />}
+      {/* L'historique relit les ventes : aucun acte de gestion ne s'y offre,
+          ni la validation ni l'annulation — elles restent au module Ventes. */}
+      {ouverte && <VenteDetailsModal vente={ouverte} filialeId={filialeId} peutValider={false} peutAnnuler={false} onClose={() => setOuverte(null)} />}
     </ListeHistorique>
   );
 }

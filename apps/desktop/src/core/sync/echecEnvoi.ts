@@ -29,7 +29,9 @@ export const LIBELLES_OPERATION: Record<OperationEnvoi, string> = {
  * - `42501` : droits insuffisants (RLS)
  *
  * Tout le reste — réseau, 5xx, table ou colonne absente (`PGRST205`, `42703`) —
- * est réparable côté serveur : on laisse PowerSync réessayer.
+ * est réparable côté serveur : on laisse PowerSync réessayer. De même pour
+ * `28000`, le compte de la session désactivé : il se répare en se reconnectant
+ * avec un compte actif (voir `estCompteDesactive`).
  *
  * La classe se lit sur les deux premiers caractères, et le reste peut contenir
  * des lettres : `22P02` (texte invalide pour le type) est l'un des refus les
@@ -48,6 +50,18 @@ export function estEchecDefinitif(erreur: unknown): boolean {
   return code !== null && CODES_DEFINITIFS.some((re) => re.test(code));
 }
 
+/**
+ * Le serveur refuse les écritures parce que le compte qui porte la session du
+ * poste est désactivé (`28000`, migration 20261228100000). La file d'envoi part
+ * avec le jeton de la dernière connexion *en ligne* : sur un poste partagé, ce
+ * peuvent être les écritures de collègues actifs. Rien n'est donc définitif —
+ * la file attend, intacte, qu'un compte actif se reconnecte en ligne, et part
+ * alors avec son jeton.
+ */
+export function estCompteDesactive(erreur: unknown): boolean {
+  return codeErreur(erreur) === '28000';
+}
+
 /** Ce qu'on explique à qui lit le bandeau : le code brut ne lui dit rien. */
 const EXPLICATIONS: Array<[RegExp, string]> = [
   [/^23505$/, 'Doublon : une ligne porte déjà ce numéro, ce code ou cette référence sur le serveur.'],
@@ -56,6 +70,7 @@ const EXPLICATIONS: Array<[RegExp, string]> = [
   [/^23514$/, 'Une règle du serveur refuse cette valeur.'],
   [/^23\d{3}$/, 'Une contrainte du serveur refuse cette ligne.'],
   [/^42501$/, "Droits insuffisants : cette écriture sort du périmètre autorisé pour ce compte."],
+  [/^28000$/, 'Compte de la session désactivé : reconnectez-vous en ligne avec un compte actif, puis réessayez.'],
   [/^22\d{3}$/, 'Donnée mal formée pour le serveur (type ou format).'],
 ];
 

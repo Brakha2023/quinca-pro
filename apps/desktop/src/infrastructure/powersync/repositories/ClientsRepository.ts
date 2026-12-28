@@ -261,7 +261,7 @@ export class ClientsRepository extends BaseRepository {
   enregistrerReglement(ctx: ContexteReglement, clientId: string, form: ReglementForm, venteId: string | null = null): Promise<string> {
     return this.db.writeTransaction(async (tx) => {
       const client = await tx.get<ClientRow>('SELECT * FROM clients WHERE id = ?', [clientId]);
-      const numero = numeroPiece('REG');
+      const numero = numeroPiece(await this.prefixePiece(tx, ctx.filialeId, 'reglement_client'));
       const now = this.maintenant();
       const date = form.date_reglement ? new Date(form.date_reglement).toISOString() : now;
 

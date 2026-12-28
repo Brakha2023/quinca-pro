@@ -42,7 +42,7 @@ export class ProformasRepository extends BaseRepository {
   enregistrer(ctx: ContexteProforma, form: ProformaForm): Promise<{ id: string; numero: string }> {
     return this.db.writeTransaction(async (tx) => {
       const id = this.nouvelId();
-      const numero = form.numero || numeroPiece('PRO');
+      const numero = form.numero || numeroPiece(await this.prefixePiece(tx, ctx.filialeId, 'proforma'));
       const now = this.maintenant();
       const t = totauxProforma(form);
       await tx.execute(

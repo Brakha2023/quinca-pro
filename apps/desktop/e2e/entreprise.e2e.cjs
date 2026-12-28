@@ -107,13 +107,44 @@ const texteDe = async (page, selecteur) => (await page.textContent(selecteur)).r
   console.log('Numérotation');
   await page.goto(`${BASE_URL}/#/parametres/numerotation`);
   await page.reload({ waitUntil: 'networkidle' });
-  await page.locator('[data-testid=prefixe-facture]').waitFor();
-  await page.fill('[data-testid=prefixe-facture]', 'fa-ct');
-  verifier((await page.inputValue('[data-testid=prefixe-facture]')) === 'FACT',
+  await page.locator('[data-testid=prefixe-retrait]').waitFor();
+  verifier((await page.locator('[data-testid^=numerotation-]').count()) > 15,
+    'l’écran règle toutes les pièces numérotées, pas huit sur vingt-deux');
+  verifier((await page.locator('[data-testid=numerotation-facture]').count()) === 0,
+    'et plus celles qui n’ont pas de numéro à elles : la facture porte celui de la vente');
+
+  await page.fill('[data-testid=prefixe-retrait]', 'so-rt');
+  verifier((await page.inputValue('[data-testid=prefixe-retrait]')) === 'SORT',
     'un préfixe se nettoie à la frappe : ni minuscule, ni tiret dans un numéro');
   await page.click('[data-testid=enregistrer-numerotation]');
   await page.locator('[aria-live]', { hasText: 'Préfixes enregistrés' }).waitFor();
   verifier(true, 'préfixes enregistrés');
+
+  /*
+   * Et la seule assertion qui comptait vraiment : la pièce créée ensuite le
+   * porte. L'écran l'annonçait depuis toujours — « Les pièces créées ensuite
+   * les porteront » — alors que rien ne relisait le réglage : les dépôts
+   * numérotaient avec des littéraux en dur. On crée donc un retrait par le
+   * vrai dépôt, à travers la vraie pile, et on lit son numéro.
+   */
+  const piece = await page.evaluate(async ({ F }) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    const { TresorerieRepository } = await import('/src/infrastructure/powersync/repositories/TresorerieRepository.ts');
+    await db.execute(
+      "INSERT OR REPLACE INTO caisses (id, code, nom, filiale_id, solde_actuel, est_active) VALUES ('c-num', 'C09', 'Caisse essai', ?, 100000, 1)",
+      [F],
+    );
+    const depot = new TresorerieRepository(db);
+    const numero = await depot.enregistrerRetrait(
+      { filialeId: F, utilisateurId: null },
+      { caisse_id: 'c-num', beneficiaire: 'Banque', montant: 1000, motif: '', reference: '' },
+    );
+    const ligne = await db.get('SELECT reference FROM mouvements_tresorerie WHERE reference = ?', [numero]);
+    return { numero, reference: ligne.reference };
+  }, { F: filialeId });
+
+  verifier(piece.numero.startsWith('SORT-'), `le retrait porte le préfixe réglé (${piece.numero})`);
+  verifier(piece.reference === piece.numero, 'et le journal de caisse cite la même pièce');
 
   console.log('Sécurité : le code d’annulation');
   await page.goto(`${BASE_URL}/#/parametres/securite`);

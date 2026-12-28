@@ -275,7 +275,7 @@ export class FournisseursRepository extends BaseRepository {
   enregistrerAchat(ctx: ContexteFournisseur, achat: Achat): Promise<{ id: string; numero: string }> {
     return this.db.writeTransaction(async (tx) => {
       const id = this.nouvelId();
-      const numero = achat.reference || numeroPiece('ACH');
+      const numero = achat.reference || numeroPiece(await this.prefixePiece(tx, ctx.filialeId, 'facture_achat'));
       const now = this.maintenant();
       const t = totauxAchat(achat);
       await tx.execute(
@@ -302,7 +302,7 @@ export class FournisseursRepository extends BaseRepository {
   creerBonCommande(ctx: ContexteFournisseur, bon: BonCommande): Promise<{ id: string; numero: string }> {
     return this.db.writeTransaction(async (tx) => {
       const id = this.nouvelId();
-      const numero = bon.numero || numeroPiece('BC');
+      const numero = bon.numero || numeroPiece(await this.prefixePiece(tx, ctx.filialeId, 'bon_commande'));
       const now = this.maintenant();
       const lignes = fusionnerLignes(bon.lignes);
       /*
@@ -395,7 +395,7 @@ export class FournisseursRepository extends BaseRepository {
   enregistrerReglement(ctx: ContexteFournisseur, fournisseurId: string, form: ReglementFournisseurForm): Promise<string> {
     return this.db.writeTransaction(async (tx) => {
       const f = await tx.get<FournisseurRow>('SELECT * FROM fournisseurs WHERE id = ?', [fournisseurId]);
-      const numero = numeroPiece('RGF');
+      const numero = numeroPiece(await this.prefixePiece(tx, ctx.filialeId, 'reglement_fournisseur'));
       const now = this.maintenant();
       const commandeId = form.commande_id || null;
       await tx.execute(

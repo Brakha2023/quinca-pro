@@ -1,3 +1,4 @@
+import { verifierForce } from '../../core/parametres/comptes';
 import { calculerEmpreinte } from './empreinteLocale';
 import { db } from '../powersync/database';
 import { estErreurReseau, supabase } from '../supabase/client';
@@ -13,19 +14,11 @@ import { estErreurReseau, supabase } from '../supabase/client';
  *
  * Il faut le réseau : un mot de passe ne se change pas sur un poste isolé,
  * puisque le serveur doit l'enregistrer. Le message le dit.
+ *
+ * Les règles du mot de passe vivent dans le cœur (`core/parametres/comptes`) :
+ * la création d'un compte les applique aussi, et le serveur les vérifie dans
+ * les mêmes mots.
  */
-
-export const LONGUEUR_MINIMALE_MOT_DE_PASSE = 8;
-
-export function verifierForce(motDePasse: string): string | null {
-  if (motDePasse.length < LONGUEUR_MINIMALE_MOT_DE_PASSE) {
-    return `Le mot de passe doit faire au moins ${LONGUEUR_MINIMALE_MOT_DE_PASSE} caractères.`;
-  }
-  if (!/[A-Za-z]/.test(motDePasse) || !/[0-9]/.test(motDePasse)) {
-    return 'Le mot de passe doit mêler des lettres et des chiffres.';
-  }
-  return null;
-}
 
 export async function changerMotDePasse(utilisateurId: string, nouveau: string): Promise<void> {
   const faiblesse = verifierForce(nouveau);

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  PORTEES, normaliserCodeRole, roleFormSchema,
-  type Role, type RoleForm, type RoleFormInput, type UtilisateurAdministre,
+  LIBELLE_TOUTE_LA_MAISON, PORTEES, filialeDuRattachement, libelleEtablissement, normaliserCodeRole,
+  rattachementDuCompte, roleFormSchema,
+  type Etablissement, type Role, type RoleForm, type RoleFormInput, type UtilisateurAdministre,
 } from '../../../core/parametres';
 import Bouton from '../../components/ui/Bouton';
 import { changerMotDePasse } from '../../../infrastructure/auth/motDePasse';
@@ -12,6 +13,7 @@ import Modal from '../../components/ui/Modal';
 import FormField, { inputClass, inputErrorClass } from '../../components/ui/FormField';
 import { useRepository } from '../../hooks/useRepository';
 import { useNotifier } from '../../notifications/useNotifier';
+import ChampsRattachement from './ChampsRattachement';
 
 const pied = (onClose: () => void, form: string, libelle: string, disabled: boolean) => (
   <>
@@ -22,19 +24,36 @@ const pied = (onClose: () => void, form: string, libelle: string, disabled: bool
 
 /**
  * Créer ou renommer un rôle. Le code technique n'est pas saisi : il se déduit
- * du nom, et s'affiche pour qu'on sache ce qui partira au serveur.
+ * du nom — et de l'établissement, pour un rôle qui lui est propre —, et
+ * s'affiche pour qu'on sache ce qui partira au serveur.
  */
-export function RoleFormModal({ role, onClose }: { role?: Role; onClose: () => void }) {
+export function RoleFormModal({
+  role, etablissements, onClose,
+}: {
+  role?: Role;
+  etablissements: Etablissement[];
+  onClose: () => void;
+}) {
   const repository = useRepository(RolesRepository);
   const notifier = useNotifier();
-  const { register, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm<RoleFormInput, unknown, RoleForm>({
+  const { register, handleSubmit, watch, setValue, formState: { errors, isSubmitting } } = useForm<RoleFormInput, unknown, RoleForm>({
     resolver: zodResolver(roleFormSchema),
     defaultValues: role
-      ? { nom: role.nom, description: role.description ?? '', profil: role.profil }
-      : { nom: '', description: '', profil: 'CAISSIER' },
+      ? { nom: role.nom, description: role.description ?? '', profil: role.profil, filiale_id: role.filiale_id ?? '' }
+      : { nom: '', description: '', profil: 'CAISSIER', filiale_id: '' },
   });
   const nom = watch('nom') ?? '';
-  const code = role?.est_systeme ? role.code : normaliserCodeRole(nom);
+  const profil = watch('profil');
+  const filialeId = watch('filiale_id') ?? '';
+  const direction = profil === 'DIRECTEUR';
+  const etablissement = etablissements.find((e) => e.id === filialeId) ?? null;
+  const code = role?.est_systeme ? role.code : normaliserCodeRole(nom, direction ? null : etablissement?.code);
+  // Un rôle qui voit toutes les filiales n'appartient à aucune : le champ se
+  // vide sous les yeux plutôt qu'au moment d'enregistrer.
+  useEffect(() => {
+    if (direction) setValue('filiale_id', '');
+  }, [direction, setValue]);
+  const proposes = etablissements.filter((e) => e.est_actif || e.id === role?.filiale_id);
 
   const onSubmit = async (form: RoleForm) => {
     try {
@@ -85,34 +104,56 @@ export function RoleFormModal({ role, onClose }: { role?: Role; onClose: () => v
             ))}
           </select>
         </FormField>
+
+        <FormField
+          label="Établissement"
+          aide={
+            role?.est_systeme
+              ? 'Un rôle livré avec l’application sert dans toute la maison.'
+              : direction
+                ? 'Un rôle qui voit toutes les filiales n’appartient à aucune.'
+                : 'Un rôle propre à un établissement n’est proposé qu’à ses comptes.'
+          }
+        >
+          <select
+            {...register('filiale_id')}
+            disabled={role?.est_systeme || direction}
+            className={`${inputClass} disabled:text-neutral-500`}
+            data-testid="role-etablissement"
+          >
+            <option value="">{LIBELLE_TOUTE_LA_MAISON}</option>
+            {proposes.map((e) => <option key={e.id} value={e.id}>{libelleEtablissement(e)}</option>)}
+          </select>
+        </FormField>
       </form>
     </Modal>
   );
 }
 
-/** Affecter un rôle à un compte, et la filiale que ce rôle exige. */
+/** Rattacher un compte à un établissement, et lui donner un rôle qui y a cours. */
 export function AffectationModal({
-  utilisateur, roles, filiales, onClose,
+  utilisateur, roles, etablissements, estSuperadmin, onClose,
 }: {
   utilisateur: UtilisateurAdministre;
   roles: Role[];
-  filiales: Array<{ id: string; nom: string }>;
+  etablissements: Etablissement[];
+  estSuperadmin: boolean;
   onClose: () => void;
 }) {
   const repository = useRepository(RolesRepository);
   const notifier = useNotifier();
+  const [rattachement, setRattachement] = useState(() => rattachementDuCompte(utilisateur));
   const [roleId, setRoleId] = useState(utilisateur.role_id ?? '');
-  const [filialeId, setFilialeId] = useState(utilisateur.filiale_id ?? '');
   const [enCours, setEnCours] = useState(false);
 
   const role = roles.find((r) => r.id === roleId) ?? null;
-  const direction = role?.profil === 'DIRECTEUR';
 
   const enregistrer = async () => {
+    if (!rattachement) { notifier('erreur', 'Choisissez un établissement.'); return; }
     if (!role) { notifier('erreur', 'Choisissez un rôle.'); return; }
     setEnCours(true);
     try {
-      await repository.affecterRole(utilisateur.id, role.id, direction ? null : filialeId || null);
+      await repository.affecterRole(utilisateur.id, role.id, filialeDuRattachement(rattachement));
       notifier('succes', `${utilisateur.email} est désormais « ${role.nom} ».`);
       onClose();
     } catch (error) {
@@ -125,7 +166,7 @@ export function AffectationModal({
   return (
     <Modal
       titre={`Rôle de ${utilisateur.email}`}
-      sousTitre="Le rôle décide de ce qu’il peut faire, et de ce que son poste reçoit."
+      sousTitre="L’établissement décide de ce que son poste reçoit, le rôle de ce qu’il peut y faire."
       largeur="max-w-lg"
       onClose={onClose}
       pied={
@@ -136,25 +177,17 @@ export function AffectationModal({
       }
     >
       <div className="space-y-4">
-        <FormField label="Rôle" obligatoire aide={role?.description ?? undefined}>
-          <select value={roleId} onChange={(e) => setRoleId(e.target.value)} className={inputClass} data-testid="affectation-role">
-            <option value="">— Choisir un rôle —</option>
-            {roles.filter((r) => r.est_actif || r.id === utilisateur.role_id).map((r) => (
-              <option key={r.id} value={r.id}>{r.nom}{r.est_actif ? '' : ' (désactivé)'}</option>
-            ))}
-          </select>
-        </FormField>
-
-        <FormField
-          label="Filiale de rattachement"
-          obligatoire={!direction}
-          aide={direction ? 'Ce rôle voit toutes les filiales : aucun rattachement.' : 'Le poste ne recevra que les données de cette filiale.'}
-        >
-          <select value={direction ? '' : filialeId} onChange={(e) => setFilialeId(e.target.value)} disabled={direction} className={`${inputClass} disabled:text-neutral-500`} data-testid="affectation-filiale">
-            <option value="">{direction ? 'Toutes les filiales' : '— Choisir une filiale —'}</option>
-            {filiales.map((f) => <option key={f.id} value={f.id}>{f.nom}</option>)}
-          </select>
-        </FormField>
+        <ChampsRattachement
+          etablissements={etablissements}
+          roles={roles}
+          rattachement={rattachement}
+          roleId={roleId}
+          onRattachement={setRattachement}
+          onRole={setRoleId}
+          estSuperadmin={estSuperadmin}
+          garderRoleId={utilisateur.role_id}
+          prefixe="affectation"
+        />
       </div>
     </Modal>
   );

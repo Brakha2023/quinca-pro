@@ -102,7 +102,7 @@ export class EmployesRepository extends BaseRepository {
   /** Avance sur salaire : pièce + dépense en caisse ; retenue sur la paie de la période. */
   enregistrerAvance(ctx: ContexteEmploye, form: AvanceSalaireForm): Promise<string> {
     return this.db.writeTransaction(async (tx) => {
-      const numero = numeroPiece('AVS');
+      const numero = numeroPiece(await this.prefixePiece(tx, ctx.filialeId, 'avance_salaire'));
       const now = this.maintenant();
       const e = await tx.get<EmployeRow>(EMPLOYE_QUERY, [form.employe_id]);
       await tx.execute(

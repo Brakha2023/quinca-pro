@@ -90,8 +90,8 @@ export class TransfertsStockRepository extends BaseRepository {
   private readonly stock = new StockRepository(this.db);
 
   /** Départ : la marchandise quitte le dépôt source, le bon part « en transit ». */
-  envoyer(ctx: ContexteMouvement, transfert: TransfertFilialeStock): Promise<string> {
-    const numero = transfert.numero || numeroPiece('TSF');
+  async envoyer(ctx: ContexteMouvement, transfert: TransfertFilialeStock): Promise<string> {
+    const numero = transfert.numero || numeroPiece(await this.prefixePiece(this.db, ctx.filialeId, 'transfert_stock_filiale'));
     return this.db.writeTransaction(async (tx) => {
       // Tout est lu avant d'écrire : les totaux doivent être connus pour que
       // l'en-tête parte complet, et le serveur refuserait une ligne dont le

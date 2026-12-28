@@ -10,6 +10,7 @@ import { LIBELLES_PERIODE_REGLEMENT, construireReleve } from '../../../core/four
 import DocumentImprimable from '../../components/print/DocumentImprimable';
 import { formaterDate, formaterFcfa } from '../../hooks/useFormatage';
 import ReglementFournisseurModal from './ReglementFournisseurModal';
+import { usePermissions } from '../../auth/usePermissions';
 import SelectFournisseur from './SelectFournisseur';
 import { useAchatsFournisseur, useFournisseur, useReglementsFournisseur } from './hooks';
 
@@ -20,6 +21,7 @@ interface Props {
 
 /** Compte fournisseur : solde initial, débits (factures), crédits (règlements), solde cumulé et actuel ; relevé imprimable. */
 export default function CompteFournisseurPanel({ filialeId, filiale }: Props) {
+  const { peut } = usePermissions();
   const [params, setParams] = useSearchParams();
   const fournisseurId = params.get('id') ?? '';
   const fournisseur = useFournisseur(fournisseurId || null);
@@ -67,7 +69,11 @@ export default function CompteFournisseurPanel({ filialeId, filiale }: Props) {
         {fournisseur && (
           <div className="md:col-span-2 flex flex-wrap gap-2 justify-end">
             <Bouton onClick={() => setModal('imprimer')} icone={PrinterIcon} tailleIcone="w-5 h-5" className="flex items-center gap-2 px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-lg">Imprimer le relevé</Bouton>
-            <button type="button" onClick={() => setModal('reglement')} className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg"><BanknotesIcon className="w-5 h-5" /> Règlement</button>
+            {/* Payer un fournisseur sort de l'argent de la caisse : consulter
+                son compte ne suffit pas. */}
+            {peut('fournisseurs.reglement') && (
+              <button type="button" onClick={() => setModal('reglement')} className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg" data-testid="ouvrir-reglement-fournisseur"><BanknotesIcon className="w-5 h-5" /> Règlement</button>
+            )}
           </div>
         )}
       </div>

@@ -1,6 +1,8 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   echecFromRow,
+  estCompteDesactive,
   estEchecDefinitif,
   libelleTable,
   motifEchec,
@@ -30,6 +32,52 @@ describe('estEchecDefinitif', () => {
   });
 });
 
+/**
+ * Un refus du serveur sans code (`P0001`) bloque toute la file : le poste le
+ * rejoue sans fin. Un code qu'il ne sait pas lire ferait de même. Chaque code
+ * posé par une migration doit donc être de ceux qu'il met de côté — ou, pour
+ * un compte désactivé, de celui qui fait attendre la file.
+ */
+describe('les codes de refus posés par les migrations', () => {
+  const dossier = new URL('../../../../../supabase/migrations/', import.meta.url);
+  const codes = readdirSync(dossier)
+    .filter((fichier) => fichier.endsWith('.sql'))
+    .flatMap((fichier) =>
+      [...readFileSync(new URL(fichier, dossier), 'utf8').matchAll(/errcode\s*=\s*'([0-9A-Z]{5})'/gi)].map(
+        (m) => `${fichier} : ${m[1]}`,
+      ),
+    );
+
+  it('existent (le relevé lit bien les migrations)', () => {
+    // 20261228100000 en pose quatre, 20261228300000 treize (et un en exemple).
+    expect(codes.length).toBeGreaterThanOrEqual(17);
+  });
+
+  it('sont tous lus par le poste : aucun ne bloque la file', () => {
+    const illisibles = codes.filter((ligne) => {
+      const code = ligne.slice(-5);
+      return !estEchecDefinitif(erreur(code)) && !estCompteDesactive(erreur(code));
+    });
+    expect(illisibles).toEqual([]);
+  });
+});
+
+describe('estCompteDesactive', () => {
+  it('reconnaît le refus d’un compte désactivé (28000, migration 20261228100000)', () => {
+    expect(estCompteDesactive(erreur('28000', 'Compte désactivé : le serveur refuse ses écritures.'))).toBe(true);
+  });
+
+  it('ne le confond avec aucun autre refus', () => {
+    for (const code of ['42501', '23505', 'P0001', 'PGRST301', '']) expect(estCompteDesactive(erreur(code))).toBe(false);
+    expect(estCompteDesactive(new Error('Failed to fetch'))).toBe(false);
+    expect(estCompteDesactive(null)).toBe(false);
+  });
+
+  it('n’est pas un refus définitif : la file attend un compte actif, elle ne met rien de côté', () => {
+    expect(estEchecDefinitif(erreur('28000'))).toBe(false);
+  });
+});
+
 describe('motifEchec', () => {
   it('traduit le code du serveur en phrase utile', () => {
     expect(motifEchec(erreur('23505', 'duplicate key value violates unique constraint "ventes_filiale_id_numero_key"'))).toEqual({
@@ -40,6 +88,8 @@ describe('motifEchec', () => {
     expect(motifEchec(erreur('42501')).explication).toContain('Droits insuffisants');
     expect(motifEchec(erreur('23999')).explication).toContain('contrainte du serveur');
     expect(motifEchec(erreur('22007')).explication).toContain('mal formée');
+    // Réessayer une écriture mise de côté alors que la session est celle d'un compte désactivé.
+    expect(motifEchec(erreur('28000')).explication).toBe('Compte de la session désactivé : reconnectez-vous en ligne avec un compte actif, puis réessayez.');
   });
 
   it('reste lisible sans code ni message', () => {

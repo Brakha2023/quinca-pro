@@ -4,6 +4,7 @@ import type { ArticleRow, FournisseurRow } from '@quinca/shared-types';
 import { calculerDette } from '../../../core/fournisseurs';
 import { arrondirMontant } from '../../../core/commun/prix';
 import { numeroPiece } from '../../desktop/identitePoste';
+import { prefixePieceDe } from './prefixes';
 
 /**
  * Écritures qui touchent au **compte d'un fournisseur**, en dehors du module
@@ -135,5 +136,5 @@ async function numeroLibre(tx: Transaction, filialeId: string, souhaite: string)
     const pris = await tx.getOptional<{ id: string }>('SELECT id FROM commandes_fournisseurs WHERE filiale_id = ? AND numero = ? LIMIT 1', [filialeId, souhaite]);
     if (!pris) return souhaite;
   }
-  return numeroPiece('ACH');
+  return numeroPiece(await prefixePieceDe(tx, filialeId, 'facture_achat'));
 }

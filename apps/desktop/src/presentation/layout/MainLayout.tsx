@@ -6,6 +6,7 @@ import {
   CubeTransparentIcon, LockClosedIcon, CreditCardIcon, ArrowRightStartOnRectangleIcon, ChevronDownIcon, UsersIcon, ClockIcon,
   Cog6ToothIcon, ExclamationTriangleIcon, PresentationChartLineIcon, ReceiptPercentIcon
 } from '@heroicons/react/24/outline';
+import { permissionDuChemin } from '../../core/parametres';
 import { ONGLETS_STOCK, ONGLET_STOCK_DEFAUT, cheminOngletStock } from '../pages/Stock/onglets';
 import { SECTIONS_FOURNISSEURS, SECTION_FOURNISSEURS_DEFAUT, cheminFournisseurs } from '../pages/Fournisseurs/onglets';
 import { SECTIONS_CLIENTS, SECTION_CLIENTS_DEFAUT, cheminClients } from '../pages/Clients/onglets';
@@ -34,15 +35,17 @@ function initiales(nom: string, prenom: string | null): string {
   return `${prenom?.[0] ?? ''}${nom[0] ?? ''}`.toUpperCase() || '?';
 }
 
+/**
+ * Une entrée de menu. Elle ne porte **pas** sa permission : c'est son `href`
+ * qui la donne, par la table `ACCES_ECRANS` du domaine (`core/parametres/acces`).
+ * La même table garde les routes (`RequirePermission`) — une entrée visible
+ * mène donc toujours à une page qui s'ouvre, et une entrée cachée à une page
+ * qui refuse. Les tenir séparées, c'était laisser les deux diverger.
+ */
 interface MenuItem {
   name: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
-  /**
-   * Permission qui ouvre l'entrée. Sans elle, l'entrée n'apparaît pas — et la
-   * page elle-même refuse, car une URL se tape à la main.
-   */
-  permission: string;
   /** Sous-menu : `href` du parent est la première section ; le parent est actif sur tout son préfixe. */
   children?: Array<{ name: string; href: string; icon: React.ComponentType<{ className?: string }> }>;
 }
@@ -56,23 +59,20 @@ const menuSections: MenuSection[] = [
   {
     title: 'Pilotage',
     items: [
-      { name: 'Consolidation', href: '/consolidation', icon: ChartBarIcon, permission: 'consolidation.lire' },
-      // Même droit que la consolidation : les deux écrans lisent les mêmes
-      // chiffres de gestion, prix d'achat compris. Un caissier n'y entre pas.
-      { name: 'Rapports', href: '/rapports', icon: PresentationChartLineIcon, permission: 'consolidation.lire' },
+      { name: 'Consolidation', href: '/consolidation', icon: ChartBarIcon },
+      { name: 'Rapports', href: '/rapports', icon: PresentationChartLineIcon },
     ],
   },
   {
     title: 'Exploitation',
     items: [
-      { name: 'Point de Vente', href: '/pos', icon: ShoppingCartIcon, permission: 'pos.encaisser' },
-      { name: 'Ventes', href: '/ventes', icon: CreditCardIcon, permission: 'ventes.lire' },
-      { name: 'Catalogue', href: '/articles', icon: CubeTransparentIcon, permission: 'articles.lire' },
+      { name: 'Point de Vente', href: '/pos', icon: ShoppingCartIcon },
+      { name: 'Ventes', href: '/ventes', icon: CreditCardIcon },
+      { name: 'Catalogue', href: '/articles', icon: CubeTransparentIcon },
       {
         name: 'Stock',
         href: cheminOngletStock(ONGLET_STOCK_DEFAUT),
         icon: CubeIcon,
-        permission: 'stock.lire',
         children: ONGLETS_STOCK.map((o) => ({ name: o.label, href: cheminOngletStock(o.id), icon: o.icon })),
       },
     ],
@@ -84,21 +84,18 @@ const menuSections: MenuSection[] = [
         name: 'Clients',
         href: cheminClients(SECTION_CLIENTS_DEFAUT),
         icon: UserIcon,
-        permission: 'clients.lire',
         children: SECTIONS_CLIENTS.map((s) => ({ name: s.label, href: cheminClients(s.id), icon: s.icon })),
       },
       {
         name: 'Fournisseurs',
         href: cheminFournisseurs(SECTION_FOURNISSEURS_DEFAUT),
         icon: UserGroupIcon,
-        permission: 'fournisseurs.lire',
         children: SECTIONS_FOURNISSEURS.map((s) => ({ name: s.label, href: cheminFournisseurs(s.id), icon: s.icon })),
       },
       {
         name: 'Trésorerie',
         href: cheminTresorerie(SECTION_TRESORERIE_DEFAUT),
         icon: BanknotesIcon,
-        permission: 'tresorerie.lire',
         children: SECTIONS_TRESORERIE.map((s) => ({ name: s.label, href: cheminTresorerie(s.id), icon: s.icon })),
       },
       /*
@@ -106,8 +103,8 @@ const menuSections: MenuSection[] = [
         sous-menu : c'est une pièce qui a son cycle — engagée, approuvée,
         refusée —, comme la vente, et non une opération de guichet.
       */
-      { name: 'Dépense', href: '/depenses', icon: ReceiptPercentIcon, permission: 'tresorerie.lire' },
-      { name: 'Livraisons', href: '/livraisons', icon: TruckIcon, permission: 'livraisons.lire' },
+      { name: 'Dépense', href: '/depenses', icon: ReceiptPercentIcon },
+      { name: 'Livraisons', href: '/livraisons', icon: TruckIcon },
     ],
   },
   {
@@ -117,7 +114,6 @@ const menuSections: MenuSection[] = [
         name: 'Employés',
         href: cheminEmployes(SECTION_EMPLOYES_DEFAUT),
         icon: UsersIcon,
-        permission: 'employes.lire',
         children: SECTIONS_EMPLOYES.map((s) => ({ name: s.label, href: cheminEmployes(s.id), icon: s.icon })),
       },
     ],
@@ -129,10 +125,9 @@ const menuSections: MenuSection[] = [
         name: 'Historiques',
         href: cheminHistorique(SECTION_HISTORIQUE_DEFAUT),
         icon: ClockIcon,
-        permission: 'historiques.lire',
         children: SECTIONS_HISTORIQUES.map((s) => ({ name: s.label, href: cheminHistorique(s.id), icon: s.icon })),
       },
-      { name: 'Audit', href: '/audit', icon: LockClosedIcon, permission: 'audit.lire' },
+      { name: 'Audit', href: '/audit', icon: LockClosedIcon },
     ],
   },
   {
@@ -142,7 +137,6 @@ const menuSections: MenuSection[] = [
         name: 'Paramètres',
         href: cheminParametres(SECTION_PARAMETRES_DEFAUT),
         icon: Cog6ToothIcon,
-        permission: 'parametres.lire',
         children: SECTIONS_PARAMETRES.map((s) => ({ name: s.label, href: cheminParametres(s.id), icon: s.icon })),
       },
     ],
@@ -163,11 +157,26 @@ export default function MainLayout() {
    * Le menu ne montre que ce que le rôle ouvre. Tant que le rôle n'est pas
    * descendu sur le poste, on n'affiche rien plutôt que de faire clignoter des
    * entrées qui disparaîtraient ensuite.
+   *
+   * Un écran que la table ne nomme pas est ouvert à tous — le tableau de bord
+   * en est un, et c'est voulu (voir `permissionDuChemin`).
    */
+  const ouvert = (href: string) => {
+    const permission = permissionDuChemin(href);
+    return !permission || peut(permission);
+  };
+
   const sections = droitsEnCours
     ? []
     : menuSections
-        .map((section) => ({ ...section, items: section.items.filter((item) => peut(item.permission)) }))
+        .map((section) => ({
+          ...section,
+          items: section.items
+            // Les onglets aussi se filtrent : plusieurs demandent plus que de
+            // savoir lire (inventaire, pointage, paie, transfert de fonds).
+            .map((item) => (item.children ? { ...item, children: item.children.filter((c) => ouvert(c.href)) } : item))
+            .filter((item) => ouvert(item.href)),
+        }))
         .filter((section) => section.items.length > 0);
 
   // Le compte livré avec l'application arrive avec un mot de passe public :

@@ -19,6 +19,17 @@ const REFUS_DOUBLON = {
   }),
 };
 const PANNE_PASSAGERE = { status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'service temporarily unavailable' }) };
+// Ce que répond PostgREST quand la garde de 20261228100000 refuse : `28000` → 403.
+const COMPTE_DESACTIVE = {
+  status: 403,
+  contentType: 'application/json',
+  body: JSON.stringify({
+    code: '28000',
+    message: 'Compte désactivé : le serveur refuse ses écritures. Reconnectez-vous en ligne avec un compte actif ; les écritures en attente sur ce poste partiront alors.',
+    details: null,
+    hint: null,
+  }),
+};
 const ACCEPTE = { status: 201, contentType: 'application/json', body: '' };
 
 (async () => {
@@ -80,6 +91,34 @@ const ACCEPTE = { status: 201, contentType: 'application/json', body: '' };
   verifier(passagere.releve !== null, 'erreur relancée au lieu d’être absorbée : PowerSync réessaiera');
   verifier(passagere.restantEnFile === 1, 'l’écriture reste dans la file d’envoi, intacte');
   verifier(passagere.misDeCote === refus.avant, 'rien de nouveau mis de côté : une panne n’est pas un refus');
+
+  console.log('Compte de la session désactivé : la file attend un compte actif, sans rien mettre de côté');
+  // Sur un poste partagé, la file part avec le jeton de la dernière connexion en
+  // ligne : ce sont peut-être les écritures de collègues actifs. Les mettre de
+  // côté imposerait une décision pour chacune ; les lâcher les perdrait.
+  reponse = COMPTE_DESACTIVE;
+  const desactive = await page.evaluate(async () => {
+    const { db, countPendingUploads } = await import('/src/infrastructure/powersync/database.ts');
+    const { SupabaseConnector } = await import('/src/infrastructure/powersync/SupabaseConnector.ts');
+    const { estCompteDesactive } = await import('/src/core/sync/index.ts');
+    const avant = await countPendingUploads();
+    let releve = null;
+    try {
+      await new SupabaseConnector().uploadData(db);
+    } catch (e) {
+      releve = { code: e?.code ?? null, reconnu: estCompteDesactive(e) };
+    }
+    return {
+      avant,
+      releve,
+      restantEnFile: await countPendingUploads(),
+      misDeCote: (await db.get('SELECT COUNT(*) AS n FROM echecs_envoi')).n,
+    };
+  });
+  verifier(desactive.releve !== null && desactive.releve.code === '28000', 'refus relancé avec son code (28000) : PowerSync réessaiera, le bandeau saura le nommer');
+  verifier(desactive.releve?.reconnu === true, 'le poste reconnaît un compte de session désactivé');
+  verifier(desactive.restantEnFile === desactive.avant && desactive.avant === 1, 'l’écriture reste dans la file d’envoi, intacte');
+  verifier(desactive.misDeCote === refus.avant, 'rien de nouveau mis de côté : un compte désactivé n’est pas un refus de l’écriture');
 
   console.log('Bandeau et décision');
   await page.goto(`${BASE_URL}/#/stock`);
@@ -161,9 +200,9 @@ const ACCEPTE = { status: 201, contentType: 'application/json', body: '' };
   });
   verifier(garde > 0, `${garde} écriture(s) encore en attente de décision : la base locale ne peut pas être remplacée`);
 
-  // Attendues ici : les refus simulés (409 / 503, que le navigateur journalise)
+  // Attendues ici : les refus simulés (403 / 409 / 503, que le navigateur journalise)
   // et la trace du connecteur quand il met une écriture de côté.
-  const inattendues = erreurs.filter((e) => !e.includes('mise de côté') && !/status of (409|503)/.test(e));
+  const inattendues = erreurs.filter((e) => !e.includes('mise de côté') && !/status of (403|409|503)/.test(e));
   verifier(inattendues.length === 0, `aucune erreur console inattendue${inattendues.length ? ' : ' + inattendues.join(' | ') : ''}`);
   await browser.close();
   console.log('OK');

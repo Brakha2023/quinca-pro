@@ -87,10 +87,26 @@ describe('préfixes de numérotation', () => {
   });
 
   it('un préfixe vide retombe sur celui qui est livré', () => {
-    const p = lirePrefixes(JSON.stringify({ facture: '   ', bon_commande: 'CMD' }));
-    expect(p.facture).toBe('FAC');
+    const p = lirePrefixes(JSON.stringify({ vente: '   ', bon_commande: 'CMD' }));
+    expect(p.vente).toBe('VNT');
     expect(p.bon_commande).toBe('CMD');
     expect(p).toEqual({ ...prefixesParDefaut(), bon_commande: 'CMD' });
+  });
+
+  it('ne règle plus que des pièces réellement numérotées', () => {
+    /*
+     * Ce test citait `facture` et attendait `FAC`. C'était le symptôme : la
+     * facture de vente **n'a pas de numéro à elle**, elle porte celui de la
+     * vente. Le réglage `FAC` ne commandait donc rien, pas plus que `BL` ou
+     * `JRN` — l'écran de numérotation s'appuyait sur la liste des pièces
+     * *imprimées* au lieu des pièces *numérotées*. Voir `numerotation.ts`.
+     */
+    const p = lirePrefixes(null);
+    expect(p).not.toHaveProperty('facture');
+    expect(p).not.toHaveProperty('journal');
+    // Et les natures qui se numérotent vraiment y sont, préfixe livré compris.
+    expect(p.avance_salaire).toBe('AVS');
+    expect(p.reglement_fournisseur).toBe('RGF');
   });
 });
 

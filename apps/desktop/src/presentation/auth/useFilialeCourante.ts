@@ -1,5 +1,6 @@
 import { useQuery } from '@powersync/react';
 import type { FilialeRow } from '@quinca/shared-types';
+import { filialeRegardee } from '../../core/parametres';
 import { useCurrentUtilisateur } from './useCurrentUtilisateur';
 import { useFilialeSelectionStore } from '../stores/filiales.store';
 
@@ -12,11 +13,18 @@ const FILIALES_ACTIVES_QUERY = 'SELECT * FROM filiales WHERE est_active = 1 ORDE
  */
 export function useFilialeCourante() {
   const { utilisateur } = useCurrentUtilisateur();
-  const { data: filiales } = useQuery<FilialeRow>(FILIALES_ACTIVES_QUERY);
+  const { data: filiales, isLoading } = useQuery<FilialeRow>(FILIALES_ACTIVES_QUERY);
   const { filialeSelectionneeId, setFilialeSelectionneeId } = useFilialeSelectionStore();
 
   const estDirecteur = utilisateur?.profil === 'DIRECTEUR';
-  const filialeId = estDirecteur ? filialeSelectionneeId : (utilisateur?.filiale_id ?? null);
+  // Une filiale choisie puis fermée ramène le directeur au groupe.
+  const filialeId = filialeRegardee({
+    estDirecteur,
+    filialeDuCompte: utilisateur?.filiale_id ?? null,
+    selection: filialeSelectionneeId,
+    ouvertes: filiales,
+    chargees: !isLoading,
+  });
   const filiale = filiales.find((f) => f.id === filialeId) ?? null;
 
   return {

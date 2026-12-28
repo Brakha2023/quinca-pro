@@ -7,6 +7,7 @@ import {
   ETATS_CAISSE, construireJournalCaisse, filtrerCaisses, perimetreCaisses, recapEtatCaisses,
   type Caisse, type EtatCaisseRetenu, type LigneEtatCaisse,
 } from '../../../core/tresorerie';
+import { usePermissions } from '../../auth/usePermissions';
 import Bouton from '../../components/ui/Bouton';
 import Carte from '../../components/ui/Carte';
 import Indicateur from '../../components/ui/Indicateur';
@@ -54,6 +55,7 @@ export default function CaissesPanel({ filialeId, filiale }: Props) {
   const [etat, setEtat] = useState<EtatCaisseRetenu>('ACTIVES');
   const [caisseId, setCaisseId] = useState('');
   const [modal, setModal] = useState<{ type: 'caisse'; caisse?: Caisse } | { type: 'journal' } | { type: 'etat' } | null>(null);
+  const { peut } = usePermissions();
 
   // Le journal doit nommer une catégorie ajoutée par la maison, pas afficher
   // son code nu : les libellés viennent donc de la filiale, pas du seul code.
@@ -148,7 +150,14 @@ export default function CaissesPanel({ filialeId, filiale }: Props) {
           Total en caisses aujourd'hui : <strong className="font-mono">{formaterFcfa(recap.solde_actuel)}</strong>
           {recap.negatives > 0 && <span className="ml-2 text-red-600">· {recap.negatives} à découvert</span>}
         </p>
-        <button type="button" onClick={() => setModal({ type: 'caisse' })} className="flex items-center gap-2 px-4 py-2 bg-accent-500 hover:bg-accent-600 text-white font-medium rounded-lg shadow-sm"><PlusIcon className="w-5 h-5" /> Nouvelle caisse</button>
+        {/*
+          Ouvrir, renommer, fermer une caisse : `tresorerie.caisses`. La liste
+          et les impressions, elles, restent ouvertes à qui sait lire la
+          trésorerie — c'est la distinction entre montrer et gérer.
+        */}
+        {peut('tresorerie.caisses') && (
+          <button type="button" onClick={() => setModal({ type: 'caisse' })} className="flex items-center gap-2 px-4 py-2 bg-accent-500 hover:bg-accent-600 text-white font-medium rounded-lg shadow-sm" data-testid="nouvelle-caisse"><PlusIcon className="w-5 h-5" /> Nouvelle caisse</button>
+        )}
       </div>
       <NoteHistorique quoi="le journal de caisse" />
 
@@ -213,7 +222,9 @@ export default function CaissesPanel({ filialeId, filiale }: Props) {
                   <td className={`${montant(l.solde_actuel)} font-semibold`}>{formaterFcfa(l.solde_actuel)}</td>
                   <td className="px-3 py-2">
                     <div className="flex items-center justify-center gap-1">
-                      <button type="button" onClick={(e) => { e.stopPropagation(); setModal({ type: 'caisse', caisse: caisses.find((c) => c.id === l.id) }); }} className="p-1.5 rounded hover:bg-neutral-100 text-neutral-500" title="Modifier"><PencilSquareIcon className="w-4 h-4" /></button>
+                      {peut('tresorerie.caisses') && (
+                        <button type="button" onClick={(e) => { e.stopPropagation(); setModal({ type: 'caisse', caisse: caisses.find((c) => c.id === l.id) }); }} className="p-1.5 rounded hover:bg-neutral-100 text-neutral-500" title="Modifier" data-testid={`modifier-caisse-${l.id}`}><PencilSquareIcon className="w-4 h-4" /></button>
+                      )}
                       <button type="button" onClick={(e) => { e.stopPropagation(); basculer(l); }} className="px-2 py-1 rounded text-xs text-neutral-500 hover:bg-neutral-100">{l.est_active ? 'Désactiver' : 'Réactiver'}</button>
                     </div>
                   </td>

@@ -97,6 +97,12 @@ const texteDe = async (page, selecteur) => (await page.textContent(selecteur)).r
   const sousMenu = page.locator('[data-testid=sous-menu-trésorerie]');
   await sousMenu.waitFor();
   verifier((await sousMenu.locator('a').count()) === 7, 'sous-menu Trésorerie : 7 sections');
+  // Gérer les caisses est un droit à part (`tresorerie.caisses`) : on vérifie
+  // ici qu'il s'ouvre à qui le porte, et dans le scénario des paramètres qu'il
+  // se ferme à qui ne le porte pas. Sans ce côté-ci, un verrou toujours fermé
+  // passerait inaperçu — le bouton aurait disparu pour tout le monde.
+  await page.locator('[data-testid=nouvelle-caisse]').waitFor();
+  verifier(true, 'le droit de gérer les caisses ouvre « Nouvelle caisse »');
 
   // Liste des caisses : filtre, soldes, journal.
   await page.locator('[data-testid=caisse-C01]').waitFor();

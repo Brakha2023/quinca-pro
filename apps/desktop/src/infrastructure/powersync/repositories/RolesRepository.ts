@@ -1,4 +1,6 @@
-import { motifNonSupprimable, normaliserCodeRole, type RoleForm } from '../../../core/parametres';
+import {
+  motifEtablissementRole, motifNonSupprimable, motifRattachement, normaliserCodeRole, type SaisieRole,
+} from '../../../core/parametres';
 import { BaseRepository } from './BaseRepository';
 
 /**
@@ -34,42 +36,76 @@ export const ROLE_COURANT_QUERY = `
  * quand même : c'est précisément lui qu'il faut doter.
  */
 export const UTILISATEURS_QUERY = `
-  SELECT u.*, r.nom AS role_nom, r.est_superadmin AS role_est_superadmin, f.nom AS filiale_nom
+  SELECT u.*, r.nom AS role_nom, r.est_superadmin AS role_est_superadmin, f.nom AS filiale_nom, f.type AS filiale_type
   FROM utilisateurs u
   LEFT JOIN roles r ON r.id = u.role_id
   LEFT JOIN filiales f ON f.id = u.filiale_id
   ORDER BY u.est_actif DESC, u.nom, u.prenom`;
 
+/**
+ * Un rôle qui voit toutes les filiales n'appartient à aucune : la règle du
+ * serveur (CHECK `roles_direction_sans_etablissement`), appliquée ici aussi
+ * pour un appel qui ne serait pas passé par le formulaire.
+ */
+const etablissementDe = (form: SaisieRole): string | null =>
+  form.profil === 'DIRECTEUR' ? null : (form.filiale_id ?? null);
+
 export class RolesRepository extends BaseRepository {
-  async creer(form: RoleForm): Promise<string> {
-    const code = normaliserCodeRole(form.nom);
+  async creer(form: SaisieRole): Promise<string> {
+    const filialeId = etablissementDe(form);
+    const code = normaliserCodeRole(form.nom, await this.codeEtablissement(filialeId));
     if (!code) throw new Error('Le nom du rôle doit contenir au moins une lettre.');
     if (await this.codeExiste(code)) throw new Error(`Un rôle porte déjà ce nom (${code}).`);
 
     const id = this.nouvelId();
     const now = this.maintenant();
     await this.db.execute(
-      `INSERT INTO roles (id, code, nom, description, profil, est_systeme, est_superadmin, est_actif, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 0, 0, 1, ?, ?)`,
-      [id, code, form.nom, form.description || null, form.profil, now, now],
+      `INSERT INTO roles (id, code, nom, description, profil, filiale_id, est_systeme, est_superadmin, est_actif, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 1, ?, ?)`,
+      [id, code, form.nom, form.description || null, form.profil, filialeId, now, now],
     );
     return id;
   }
 
-  /** Le code d'un rôle livré ne change pas : on ne renomme que ce qui s'affiche. */
-  async modifier(id: string, form: RoleForm, estSysteme: boolean): Promise<void> {
+  /**
+   * Le code, la portée et l'établissement d'un rôle livré ne changent pas : on
+   * ne renomme que ce qui s'affiche.
+   *
+   * Rattacher un rôle à un établissement suppose que tous ses porteurs y
+   * travaillent déjà : les autres garderaient un rôle qui leur est interdit.
+   * Le serveur le refuse (`roles_proteger`) ; on le dit avant l'envoi.
+   */
+  async modifier(id: string, form: SaisieRole, estSysteme: boolean): Promise<void> {
     const valeurs: Record<string, string | null> = {
       nom: form.nom,
       description: form.description || null,
     };
     if (!estSysteme) {
-      const code = normaliserCodeRole(form.nom);
+      const filialeId = etablissementDe(form);
+      const code = normaliserCodeRole(form.nom, await this.codeEtablissement(filialeId));
       if (!code) throw new Error('Le nom du rôle doit contenir au moins une lettre.');
       if (await this.codeExiste(code, id)) throw new Error(`Un rôle porte déjà ce nom (${code}).`);
+      if (filialeId) {
+        const { ailleurs } = await this.db.get<{ ailleurs: number }>(
+          'SELECT COUNT(*) AS ailleurs FROM utilisateurs WHERE role_id = ? AND filiale_id IS NOT ?',
+          [id, filialeId],
+        );
+        const motif = motifEtablissementRole(form.nom, ailleurs);
+        if (motif) throw new Error(motif);
+      }
       valeurs.code = code;
       valeurs.profil = form.profil;
+      valeurs.filiale_id = filialeId;
     }
     await this.patch(this.db, 'roles', id, valeurs);
+  }
+
+  /** Le code de l'établissement entre dans celui du rôle (voir `normaliserCodeRole`). */
+  private async codeEtablissement(filialeId: string | null): Promise<string | null> {
+    if (!filialeId) return null;
+    const filiale = await this.db.getOptional<{ code: string | null }>('SELECT code FROM filiales WHERE id = ?', [filialeId]);
+    if (!filiale) throw new Error('Cet établissement n’est pas connu de ce poste.');
+    return filiale.code;
   }
 
   async setActif(id: string, actif: boolean): Promise<void> {
@@ -125,24 +161,34 @@ export class RolesRepository extends BaseRepository {
 
   /**
    * Affecte un rôle à un compte. La portée du rôle décide de la filiale : un
-   * rôle de direction n'en a aucune, un rôle de filiale en exige une — c'est
-   * la règle du serveur, appliquée ici pour l'annoncer avant l'envoi.
+   * rôle de direction n'en a aucune, un rôle de filiale en exige une ; un rôle
+   * propre à un établissement n'y va qu'à ses comptes, et y rattache celui
+   * qui n'en nomme aucun. Ce sont les règles du serveur
+   * (`utilisateurs_aligner_role`), appliquées ici pour les annoncer avant
+   * l'envoi.
    */
   async affecterRole(utilisateurId: string, roleId: string, filialeId: string | null): Promise<void> {
-    const role = await this.db.get<{ nom: string; profil: string; est_actif: number }>(
-      'SELECT nom, profil, est_actif FROM roles WHERE id = ?',
+    const role = await this.db.get<{
+      nom: string; profil: string; est_actif: number; filiale_id: string | null; etablissement_nom: string | null;
+    }>(
+      `SELECT r.nom, r.profil, r.est_actif, r.filiale_id, f.nom AS etablissement_nom
+       FROM roles r LEFT JOIN filiales f ON f.id = r.filiale_id WHERE r.id = ?`,
       [roleId],
     );
     if (role.est_actif === 0) throw new Error(`Le rôle « ${role.nom} » est désactivé : il ne peut pas être affecté.`);
 
+    const motif = motifRattachement(
+      { nom: role.nom, profil: role.profil as SaisieRole['profil'], filiale_id: role.filiale_id },
+      filialeId,
+      () => role.etablissement_nom ?? 'un autre établissement',
+    );
+    if (motif) throw new Error(motif);
+
     const direction = role.profil === 'DIRECTEUR';
-    if (!direction && !filialeId) {
-      throw new Error(`Le rôle « ${role.nom} » travaille dans une filiale : choisissez-la.`);
-    }
     await this.patch(this.db, 'utilisateurs', utilisateurId, {
       role_id: roleId,
       profil: role.profil,
-      filiale_id: direction ? null : filialeId,
+      filiale_id: direction ? null : (filialeId ?? role.filiale_id),
     });
   }
 

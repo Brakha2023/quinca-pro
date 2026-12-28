@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  filtrerUtilisateurs, nomComplet, perimetreUtilisateurs, recapUtilisateurs,
+  filtrerUtilisateurs, gestesSurCompte, nomComplet, perimetreUtilisateurs, recapUtilisateurs,
   utilisateurAdministreFromRow, type UtilisateurAdministre,
 } from './utilisateurs';
 
 const compte = (p: Partial<UtilisateurAdministre> = {}): UtilisateurAdministre => ({
   id: 'u1', email: 'awa@cisse-freres.ci', nom: 'Koné', prenom: 'Awa', profil: 'CAISSIER',
   role_id: 'cai', filiale_id: 'f1', est_actif: true, doit_changer_mot_de_passe: false,
-  role_nom: 'Caissier', role_est_superadmin: false, filiale_nom: 'Abidjan', ...p,
+  role_nom: 'Caissier', role_est_superadmin: false, filiale_nom: 'Abidjan', filiale_type: 'FILIALE', ...p,
 });
 
 describe('utilisateurAdministreFromRow', () => {
@@ -94,5 +94,39 @@ describe('perimetreUtilisateurs', () => {
 
   it('ne nomme pas un rôle qu’on ne lui a pas donné', () => {
     expect(perimetreUtilisateurs({ etat: 'TOUS', roleId: 'cai' })).toBe('Tous les comptes');
+  });
+});
+
+describe('gestesSurCompte', () => {
+  const superadmin = compte({ id: 'sa', email: 'superadmin@cisse-freres.ci', profil: 'DIRECTEUR', filiale_id: null, role_nom: 'Superadministrateur', role_est_superadmin: true });
+  const directeur = { peutAdministrer: true, estSuperadmin: false, moi: 'dg' };
+  const lui = { peutAdministrer: true, estSuperadmin: true, moi: 'sa2' };
+  const aucun = { role: false, motDePasse: false, activation: false };
+
+  it('ouvre les trois gestes à qui administre les comptes', () => {
+    expect(gestesSurCompte(compte(), directeur)).toEqual({ role: true, motDePasse: true, activation: true });
+  });
+
+  it('n’en ouvre aucun à qui n’administre pas', () => {
+    expect(gestesSurCompte(compte(), { ...directeur, peutAdministrer: false })).toEqual(aucun);
+    expect(gestesSurCompte(superadmin, { ...lui, peutAdministrer: false })).toEqual(aucun);
+  });
+
+  // Miroir de `utilisateurs_proteger_colonnes` (migration 20261228000000).
+  it('ferme le compte d’un superadministrateur à qui ne l’est pas', () => {
+    expect(gestesSurCompte(superadmin, directeur)).toEqual(aucun);
+  });
+
+  it('l’ouvre à un superadministrateur', () => {
+    expect(gestesSurCompte(superadmin, lui)).toEqual({ role: true, motDePasse: true, activation: true });
+  });
+
+  it('ne propose pas de se désactiver soi-même', () => {
+    expect(gestesSurCompte(superadmin, { ...lui, moi: 'sa' })).toEqual({ role: true, motDePasse: true, activation: false });
+    expect(gestesSurCompte(compte({ id: 'dg' }), directeur).activation).toBe(false);
+  });
+
+  it('n’exige pas un nouveau mot de passe déjà exigé', () => {
+    expect(gestesSurCompte(compte({ doit_changer_mot_de_passe: true }), directeur).motDePasse).toBe(false);
   });
 });

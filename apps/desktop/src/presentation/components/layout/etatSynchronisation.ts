@@ -1,3 +1,5 @@
+import { estCompteDesactive } from '../../../core/sync';
+
 /** Ce que le poste a besoin de savoir de la synchronisation, en un coup d'œil. */
 export type NatureEtatSync = 'HORS_LIGNE' | 'CONNEXION' | 'BLOQUE' | 'MIS_DE_COTE' | 'ECHANGE' | 'A_JOUR';
 
@@ -41,6 +43,10 @@ export function depuisMaintenant(date: Date, maintenant = new Date()): string {
  * remonte, et sans cet état le bandeau afficherait « Synchronisé » en vert
  * pendant que la file grossit.
  *
+ * Un blocage a une cause qu'on sait nommer : le compte qui porte la session
+ * du poste a été désactivé (`28000`). Le poste n'y peut rien seul, mais la
+ * personne au comptoir, si : se reconnecter en ligne avec un compte actif.
+ *
  * Vient ensuite `MIS_DE_COTE` : la file avance, mais le serveur a refusé des
  * écritures définitivement et elles attendent une décision (voir `core/sync`).
  * Le blocage passe devant, parce qu'alors plus rien ne remonte du tout.
@@ -52,6 +58,14 @@ export function etatSynchronisation(statut: StatutSync, file: FileEnvoi, mainten
   const { enAttente, misDeCote } = file;
   const rappelMisesDeCote = misDeCote > 0 ? `\n\nEt ${misDeCote} écriture(s) mise(s) de côté : cliquez pour les voir.` : '';
 
+  if (statut.connected && statut.uploadError && enAttente > 0 && estCompteDesactive(statut.uploadError)) {
+    const partiront = enAttente === 1 ? 'l’écriture en attente partira' : `les ${enAttente} écritures en attente partiront`;
+    return {
+      nature: 'BLOQUE',
+      label: `Compte désactivé · ${enAttente} en attente`,
+      detail: `Le compte qui porte la session de ce poste a été désactivé : le serveur refuse ses envois. Verrouillez le poste, puis reconnectez-vous en ligne avec un compte actif : ${partiront} alors. Rien n’est perdu.${rappelMisesDeCote}`,
+    };
+  }
   if (statut.connected && statut.uploadError && enAttente > 0) {
     return {
       nature: 'BLOQUE',

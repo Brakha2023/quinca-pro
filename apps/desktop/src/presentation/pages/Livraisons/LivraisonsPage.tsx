@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import { MagnifyingGlassIcon, PencilSquareIcon, TruckIcon } from '@heroicons/react/24/outline';
 import { STATUTS_LIVRAISON, type StatutLivraison } from '@quinca/shared-types';
+import { usePermissions } from '../../auth/usePermissions';
 import Carte from '../../components/ui/Carte';
 import Pagination from '../../components/ui/Pagination';
 import { usePagination } from '../../hooks/usePagination';
@@ -46,6 +47,8 @@ function EditionModal({ livraison, onClose }: { livraison: LivraisonVueRow; onCl
 
 /** Suivi des livraisons créées depuis le point de vente. */
 export default function LivraisonsPage() {
+  const { peut } = usePermissions();
+  const peutSuivre = peut('livraisons.ecrire');
   const { filialeId, filiale, estVueConsolidee } = useFilialeCourante();
   const repository = useRepository(LivraisonsRepository);
   const notifier = useNotifier();
@@ -108,13 +111,21 @@ export default function LivraisonsPage() {
                   <td className="px-3 py-2 text-sm font-mono text-neutral-600">{l.vente_numero ?? '—'}</td>
                   <td className="px-3 py-2 text-sm text-right font-mono">{l.vente_total_ttc != null ? formaterFcfa(l.vente_total_ttc) : '—'}</td>
                   <td className="px-3 py-2 text-center"><span className={`px-2 py-1 rounded-full text-xs font-medium ${STYLES[s]}`}>{LIBELLES[s]}</span></td>
+                  {/*
+                    Suivre une livraison — la mettre en route, la marquer
+                    livrée, l'annuler, corriger son chauffeur — demande
+                    `livraisons.ecrire`. Le tableau et ses compteurs restent
+                    lisibles sans : savoir où en est la marchandise n'est pas
+                    la même chose que décider de son sort.
+                  */}
                   <td className="px-3 py-2 print:hidden"><div className="flex items-center justify-center gap-1 flex-wrap">
-                    {TRANSITIONS_LIVRAISON[s].map((cible) => (
+                    {peutSuivre && TRANSITIONS_LIVRAISON[s].map((cible) => (
                       <button key={cible} onClick={() => changer(l, cible)} className={`px-2 py-1 rounded text-xs font-medium ${cible === 'ANNULEE' ? 'text-red-600 hover:bg-red-50' : cible === 'LIVREE' ? 'text-green-700 hover:bg-green-50' : 'text-primary-700 hover:bg-primary-50'}`}>
                         {cible === 'EN_COURS' && <TruckIcon className="w-3.5 h-3.5 inline mr-1" />}{LIBELLES[cible]}
                       </button>
                     ))}
-                    {s !== 'LIVREE' && <button onClick={() => setEdition(l)} className="p-1.5 hover:bg-neutral-100 rounded text-neutral-500" title="Modifier"><PencilSquareIcon className="w-4 h-4" /></button>}
+                    {peutSuivre && s !== 'LIVREE' && <button onClick={() => setEdition(l)} className="p-1.5 hover:bg-neutral-100 rounded text-neutral-500" title="Modifier" data-testid={`modifier-livraison-${l.id}`}><PencilSquareIcon className="w-4 h-4" /></button>}
+                    {!peutSuivre && <span className="text-xs text-neutral-300">—</span>}
                   </div></td>
                 </tr>
               );

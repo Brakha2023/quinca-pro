@@ -54,12 +54,45 @@ UI (repository) ─écrit─▶ SQLite locale ─file CRUD─▶ SupabaseConnect
 3. **Premier accès** : la migration `20260927000000` crée un compte superadministrateur —
    `superadmin@cisse-freres.ci` / `SuperAdmin@2026`. ⚠ **Ce mot de passe est public (il est écrit ici).**
    L'application exige d'en changer à la première connexion et ne laisse rien faire d'autre avant.
-4. **Utilisateurs** : créer les comptes dans Supabase Auth avec les métadonnées
+4. **Établissements** : la graine (`seed.sql`) en pose quatre — la maison mère et trois filiales. Le
+   superadministrateur en ouvre d'autres depuis **Paramètres → Établissements → Nouvel établissement**
+   (migration `20261227100000`) — type (filiale ou maison mère), nom, code, coordonnées. Il faut le
+   réseau : l'établissement naît sur le serveur, par la fonction `creer_etablissement`, qui refuse tout
+   autre appelant et l'ouvre d'un seul geste avec un dépôt principal (`DEP-01`) et une caisse principale
+   (`C01`). Les déclencheurs en place lui posent sa fiche d'identité (à compléter dans *Entreprise &
+   filiales*) et l'ouvrent aux directeurs. Ses articles viennent ensuite de l'import du catalogue.
+
+   Du même écran, il **modifie** un établissement (nom, type, coordonnées — pas le code, qui entre dans
+   celui de ses rôles), le **ferme** et le **rouvre** (migration `20261227200000`, en ligne aussi).
+   Fermer n'efface rien : l'établissement sort des listes de choix et du périmètre des directeurs, ses
+   données quittent les postes et reviennent s'il rouvre. Le serveur refuse tant qu'un compte actif y
+   travaille ou qu'un transfert (stock ou espèces) est en route depuis ou vers lui, et ne ferme jamais
+   le dernier ouvert ; l'écran le dit avant l'envoi, et chiffre ce qui y reste (stock, caisse,
+   créances, dettes). ⚠ Cette migration s'accompagne de `supabase/sync-streams.yaml`, qui envoie
+   désormais tout l'annuaire des établissements, fermés compris : **le redéployer dans PowerSync**
+   (*Sync Streams*), sans quoi un établissement fermé disparaît de l'écran et ne s'y rouvre plus.
+5. **Utilisateurs** : le superadministrateur les crée depuis **Paramètres → Utilisateurs → Nouveau
+   compte** (migration `20261227000000`) — nom, e-mail, mot de passe provisoire, établissement (maison
+   mère, filiale, ou direction générale) et rôle. Il faut le réseau : le compte naît sur le serveur, par
+   la fonction `creer_compte`, qui refuse tout autre appelant. Le titulaire choisit son propre mot de
+   passe à sa première connexion.
+
+   Un compte de direction n'est rattaché à aucun établissement : le flux de synchronisation l'envoie
+   au seul superadministrateur (`direction_si_superadmin` dans `supabase/sync-streams.yaml`), qui le
+   retrouve dans sa liste pour changer son rôle ou le désactiver. Un directeur général voit les comptes
+   des établissements, pas ceux des autres directeurs. ⚠ Là aussi, **redéployer le flux dans
+   PowerSync** : sans cela, le compte créé n'apparaît pas dans la liste.
+
+   Le tableau de bord Supabase reste possible (*Authentication → Add user*) avec les métadonnées
    `{ "nom": "…", "prenom": "…", "profil": "DIRECTEUR|GERANT|CAISSIER|MAGASINIER", "filiale_id": "<uuid ou vide pour DIRECTEUR>" }`,
    et facultativement `"role": "role_gestionnaire"` pour imposer le rôle. Le profil `utilisateurs` est créé
    automatiquement par trigger, avec le rôle nommé ou, à défaut, celui qui correspond au profil.
-   Le rôle se change ensuite depuis **Paramètres → Utilisateurs**, sans toucher au dashboard.
-5. Copier `apps/desktop/.env.example` en `apps/desktop/.env` et renseigner les URLs/clés.
+
+   ⚠ **Couper les inscriptions libres** (*Authentication → Sign In / Providers → Allow new users to sign
+   up* : désactivé). Ce même trigger croit les métadonnées qu'on lui donne : un compte qui s'inscrirait
+   lui-même avec `"role": "role_superadmin"` deviendrait superadministrateur. La création depuis
+   l'application et depuis le dashboard ne passe pas par l'inscription, elle n'en souffre pas.
+6. Copier `apps/desktop/.env.example` en `apps/desktop/.env` et renseigner les URLs/clés.
 
 ## Développement
 
@@ -116,14 +149,18 @@ un PC Windows : `apps/desktop/scripts/windows/CHECKLIST-WINDOWS.md`.
   jamais le mot de passe) que l'app publie dans `utilisateurs.empreinte_hors_ligne` à chaque
   connexion en ligne et que PowerSync diffuse aux postes de la filiale. Condition : l'utilisateur
   s'est connecté **en ligne au moins une fois** (sur n'importe quel poste) depuis cette version.
-  Un compte désactivé (`est_actif`) est refusé même hors ligne.
+  Un compte désactivé (`est_actif`) est refusé même hors ligne, et face au serveur depuis la
+  migration `20261228100000` : il ne lit plus que sa fiche et n'écrit plus rien. Si c'est lui qui
+  porte la session d'un poste partagé, la file d'envoi attend, intacte, et le bandeau affiche
+  « Compte désactivé · N en attente » : un compte actif qui se reconnecte en ligne la fait partir.
 - **Attribution** : chaque écriture porte l'`utilisateur_id` de celui qui travaille ; l'envoi au
   serveur est signé par la session du poste (dernier utilisateur connecté en ligne), et l'audit
   serveur attribue l'action à l'`utilisateur_id` de la ligne (repli sur la session).
 - **Changer de périmètre** (utilisateur d'une autre filiale ; le directeur voit tout et est toujours
   accepté) exige le réseau et une file d'envoi vide : la base locale est alors remplacée.
 - Sécurité : les empreintes de la filiale sont présentes sur chaque poste → mots de passe robustes
-  et chiffrement disque des postes recommandés.
+  et chiffrement disque des postes recommandés. Chacune ne s'écrit que depuis la session de son
+  titulaire (migration `20261228100000`) : écrite par un autre, elle est ignorée.
 
 ## État d'avancement
 
@@ -344,7 +381,11 @@ C'est le serveur qui marque les lignes, et le flux se contente d'un `dans_fenetr
 une égalité ([méthode documentée par PowerSync](https://docs.powersync.com/sync/advanced/sync-data-by-time)).
 `rafraichir_fenetre_historique()` (migration `20260924000000`) tourne une fois par jour via pg_cron
 et n'écrit **que les lignes qui changent d'état** : une poignée par jour, pas une réécriture générale
-qui ferait tout retélécharger aux postes.
+qui ferait tout retélécharger aux postes. Seul le serveur la lance (migration `20261228200000`) :
+pg_cron tourne sous `postgres`, son propriétaire ; ni la clé anon ni un compte connecté ne
+l'atteignent plus. La synchronisation ordinaire n'en dépend pas : une ligne neuve naît avec
+`dans_fenetre = true`, et PowerSync porte aux postes chaque création, modification ou suppression
+dès qu'elle est écrite sur le serveur.
 
 Ce qui **n'est pas** borné : le référentiel (il ne grossit pas avec le temps) et tout ce qui n'est pas
 soldé — vente non soldée, commande fournisseur ouverte, livraison à faire, transfert en transit
@@ -701,7 +742,10 @@ barre bleue se ressemblent — et la vue groupe s'exporte en Excel.
 
 ### Rôles et permissions (module Paramètres)
 
-Menu **Paramètres** (routes `/parametres/<section>`) : *Rôles & permissions* et *Utilisateurs*.
+Menu **Paramètres** (routes `/parametres/<section>`) : *Établissements*, *Rôles & permissions* et
+*Utilisateurs* — dans l'ordre où l'on s'en sert : on ouvre un établissement, on y définit des rôles,
+on y crée des comptes. Tout le monde lit la liste des établissements, fermés compris ; seul le
+superadministrateur en ouvre, modifie, ferme ou rouvre un (voir « Mise en place du backend », étape 4).
 
 Deux notions cohabitent, et il faut les garder distinctes.
 
@@ -710,8 +754,16 @@ Deux notions cohabitent, et il faut les garder distinctes.
 | **Portée des données** (`utilisateurs.profil`) | ce que le poste reçoit | le rôle, recopiée sur la fiche par déclencheur | sync rules (`acces_filiales`) et RLS |
 | **Permissions** | ce qu'on peut faire dans ce périmètre | le rôle, une ligne par permission | l'application, et la RLS pour les deux permissions de paramétrage |
 
-Un rôle se crée depuis l'écran (nom, description, portée), ses permissions se cochent module par
-module, et il s'affecte à un compte. **Le menu ne montre que ce que le rôle ouvre** ; une URL tapée
+Un rôle se crée depuis l'écran (nom, description, portée, établissement), ses permissions se cochent
+module par module, et il s'affecte à un compte.
+
+**Un rôle sert dans toute la maison, ou dans un seul établissement** — la maison mère ou une filiale
+(`roles.filiale_id`, migration `20261227000000`). Le second n'est proposé qu'aux comptes de cet
+établissement, et le serveur refuse de le donner ailleurs. Son code porte celui de l'établissement
+(`role_bke_chef_de_comptoir`) : deux filiales peuvent avoir chacune leur « Chef de comptoir ». Un rôle
+qui voit toutes les filiales n'appartient à aucune ; les rôles livrés servent partout. Dans les
+fenêtres de compte, l'établissement se choisit **avant** le rôle, puisque c'est lui qui décide des
+rôles proposés. **Le menu ne montre que ce que le rôle ouvre** ; une URL tapée
 à la main est refusée avec son motif.
 
 **Quand le rôle manque, l'application ne se ferme pas.** Les rôles arrivent par la synchronisation :
@@ -742,7 +794,40 @@ rôle encore porté non plus, le superadministrateur ne se désactive pas et ne 
 permission, et **il doit rester au moins un superadministrateur actif** (déclencheur de contrainte
 différé : un échange de rôles entre deux comptes dans la même transaction passe, la suppression du
 dernier non). Écrire sur `roles` / `roles_permissions` demande la permission `parametres.roles`,
-vérifiée par la RLS via `a_permission()`.
+vérifiée par la RLS via `a_permission()`. Depuis la migration `20261227000000` : **le rôle
+superadministrateur ne se donne et ne se retire que par un superadministrateur** (le directeur général,
+qui administre les comptes, pouvait se le donner) ; un rôle ne se rattache pas à un établissement tant
+que des comptes d'ailleurs le portent ; seul le superadministrateur crée des comptes. Depuis la
+migration `20261227100000` : seul le superadministrateur crée un établissement, et seul lui écrit
+dans `filiales` (la RLS l'ouvrait à tout compte de direction ; aucun écran ne s'en servait). Depuis la
+migration `20261227200000` : seul lui le modifie, le ferme ou le rouvre, et un établissement ne se
+ferme pas tant qu'un compte actif y travaille, qu'un transfert est en route, ou qu'il est le dernier
+ouvert. Depuis la migration `20261228000000` : **le compte d'un superadministrateur ne se modifie que
+par un superadministrateur actif** (adresse, nom, état, rôle, « mot de passe à changer »), et son
+empreinte hors ligne ne s'écrit que depuis sa propre session. Le directeur général, qui administre les
+comptes, pouvait par l'API en changer l'adresse, le désactiver dès qu'il y en avait un second, ou y
+poser une empreinte de son choix pour ouvrir son poste hors ligne. L'écran ne lui tend plus aucun
+geste sur ce compte. Depuis la migration `20261228100000` : **un compte désactivé ne peut plus rien
+par l'API** — il ne lit plus que sa fiche (et la configuration ouverte à tous : établissements,
+rôles, paramètres) ; chacune de ses écritures est refusée avec le code `28000`, que le poste ne
+met pas de côté : sa file attend un compte actif. Un directeur désactivé pouvait se réactiver
+lui-même, et tout compte désactivé gardait la lecture et l'écriture de sa filiale. **L'empreinte
+hors ligne d'un compte, quel qu'il soit, ne s'écrit que depuis sa propre session** : un gérant qui
+administre les comptes pouvait poser celle d'une collègue, puis ouvrir son poste hors ligne sous
+son nom. Écrite par un autre, elle est ignorée sans erreur — sur un poste partagé, l'empreinte de
+qui vient de se connecter peut partir avec le jeton du suivant, et un refus bloquerait la file.
+Depuis la migration `20261228200000` : **les fonctions internes du serveur ne sont plus des routes
+de l'API** (`rafraichir_fenetre_historique`, `recalculer_acces_filiales`, `appliquer_cumul_client`
+et `_fournisseur`). Avec la seule clé anon, `rafraichir_fenetre_historique(0)` retirait de tous les
+postes l'historique soldé jusqu'au passage quotidien suivant. pg_cron et les déclencheurs (ventes,
+règlements, commandes, comptes, établissements), qui les appellent avec les droits du propriétaire,
+n'en sont pas gênés ; la migration le vérifie, et s'arrête sans rien changer sinon.
+Depuis la migration `20261228300000` : **les refus des déclencheurs portent un code** (fiche
+utilisateur, rôles, permissions, dernier superadministrateur). Sans code, Postgres lève `P0001`, que
+le poste rejouait sans fin : une modification de rôle refusée bloquait toute sa file d'envoi, ventes
+comprises. Elle est désormais mise de côté avec son motif, et la file repart. Les messages n'ont pas
+changé ; les fonctions appelées en direct (`creer_compte`, établissements) gardent `P0001`, dont le
+poste affiche le message tel quel.
 
 Le tableau des droits (rôles × permissions) et la liste des comptes s'impriment en A4 avec deux
 visas, et s'exportent en Excel : ce sont les pièces qu'on fait valider et qu'on classe.

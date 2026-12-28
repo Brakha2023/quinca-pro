@@ -7,6 +7,7 @@ import { synchroniserMaintenant } from '../../../infrastructure/powersync/databa
 import { useNotifier } from '../../notifications/useNotifier';
 import DocumentsPanel from '../../features/parametres/DocumentsPanel';
 import EntreprisePanel from '../../features/parametres/EntreprisePanel';
+import EtablissementsPanel from '../../features/parametres/EtablissementsPanel';
 import FiscalitePanel from '../../features/parametres/FiscalitePanel';
 import NumerotationPanel from '../../features/parametres/NumerotationPanel';
 import SecuritePanel from '../../features/parametres/SecuritePanel';
@@ -21,18 +22,24 @@ import {
 /**
  * Paramètres de la maison.
  *
- * Sept sections, et le partage est net : les quatre premières décrivent la
+ * Neuf sections, et le partage est net : les cinq premières décrivent la
  * **filiale** — qui elle est, ce qu'elle doit au fisc, à quoi ressemblent ses
- * papiers, comment elle numérote. Les deux suivantes disent **qui fait quoi**.
- * La dernière ne parle que de **cette machine-ci** et ne se synchronise pas.
+ * papiers, comment elle numérote, qui autorise une annulation. Les trois
+ * suivantes disent comment la maison s'organise : ses **établissements**, puis
+ * **qui fait quoi** dans chacun. La dernière ne parle que de **cette
+ * machine-ci** et ne se synchronise pas.
  *
- * L'écran ne crée pas de compte de connexion : c'est Supabase qui les porte,
- * et c'est voulu — un mot de passe ne se fabrique pas depuis un poste de caisse.
+ * Deux créations passent par le serveur, et par lui seul : un établissement
+ * (`creer_etablissement`, migration 20261227100000) et un compte de connexion
+ * (`creer_compte`, migration 20261227000000). Seul le superadministrateur y a
+ * droit. Le poste n'a que la clé publique — un mot de passe ne se fabrique pas
+ * sur un poste de caisse —, et un établissement naît d'un seul geste avec son
+ * dépôt et sa caisse, ou pas du tout.
  */
 export default function ParametresPage() {
   const { section } = useParams();
   const { utilisateur, filiale, filiales, filialeId, estDirecteur } = useFilialeCourante();
-  const { peut, isLoading } = usePermissions();
+  const { peut, estSuperadmin, isLoading } = usePermissions();
   const notifier = useNotifier();
   const [synchronisationEnCours, setSynchronisationEnCours] = useState(false);
 
@@ -54,15 +61,12 @@ export default function ParametresPage() {
     );
   }
 
-  // Le menu ne mène pas ici sans la permission, mais l'URL se tape à la main.
-  if (!peut('parametres.lire')) {
-    return (
-      <div className="rounded-xl border border-neutral-200 bg-white py-16 text-center shadow-sm">
-        <p className="text-lg text-neutral-700">Les paramètres ne vous sont pas ouverts.</p>
-        <p className="mt-2 text-sm text-neutral-500">Demandez la permission « Ouvrir les paramètres » au superadministrateur.</p>
-      </div>
-    );
-  }
+  /*
+   * Le refus de cet écran est porté par `RequirePermission`, à la route, avec
+   * la phrase que cette page disait avant lui (`ACCES_ECRANS`, champ `refus`).
+   * De tous les écrans c'est celui qui distribue les droits : son refus doit
+   * être dit à un seul endroit, pour qu'aucune reformulation ne l'affaiblisse.
+   */
 
   const onglet = ongletParametres(section);
   const infosFiliale = { nom: filiale?.nom ?? 'QuincaPro', adresse: filiale?.adresse, telephone: filiale?.telephone };
@@ -176,13 +180,14 @@ export default function ParametresPage() {
             </>
           )}
 
+          {section === 'etablissements' && <EtablissementsPanel estSuperadmin={estSuperadmin} />}
           {section === 'roles' && <RolesPanel filiale={infosFiliale} peutModifier={peut('parametres.roles')} />}
           {section === 'utilisateurs' && (
             <UtilisateursPanel
               filiale={infosFiliale}
-              filiales={filiales.map((f) => ({ id: f.id, nom: f.nom ?? '' }))}
               utilisateurCourantId={utilisateur?.id ?? null}
               peutModifier={peut('parametres.utilisateurs')}
+              estSuperadmin={estSuperadmin}
             />
           )}
           {section === 'preferences' && <PreferencesPanel filialeId={filialeReglee} filialeNom={nomFilialeReglee} />}

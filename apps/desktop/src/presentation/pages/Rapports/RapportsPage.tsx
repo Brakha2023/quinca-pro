@@ -1,5 +1,4 @@
 import { useFilialeCourante } from '../../auth/useFilialeCourante';
-import { usePermissions } from '../../auth/usePermissions';
 import MargesPanel from '../../features/rapports/MargesPanel';
 
 /**
@@ -17,18 +16,12 @@ import MargesPanel from '../../features/rapports/MargesPanel';
  */
 export default function RapportsPage() {
   const { filialeId, filiale, estVueConsolidee } = useFilialeCourante();
-  const { peut } = usePermissions();
 
-  // Le rapport donne les prix d'achat et la marge article par article : une
-  // URL se tape à la main, la page refuse donc d'elle-même.
-  if (!peut('consolidation.lire')) {
-    return (
-      <div className="rounded-xl border border-neutral-200 bg-white py-16 text-center shadow-sm">
-        <p className="text-lg text-neutral-700">Les rapports de gestion ne vous sont pas ouverts.</p>
-        <p className="mt-1 text-sm text-neutral-500">Votre filiale : {filiale?.nom ?? '—'}</p>
-      </div>
-    );
-  }
+  /*
+   * Le refus de cet écran est porté par `RequirePermission`, à la route, avec
+   * la phrase que cette page disait avant lui (`ACCES_ECRANS`, champ `refus`).
+   * La garder ici en double aurait laissé les deux formulations diverger.
+   */
 
   // Ni filiale ni vue de groupe : le profil n'est pas encore descendu sur le poste.
   if (!filialeId && !estVueConsolidee) {
