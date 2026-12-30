@@ -25,6 +25,7 @@ interface Props {
   'aria-label'?: string;
   title?: string;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  onFocus?: (e: React.FocusEvent<HTMLInputElement>) => void;
   'data-testid'?: string;
 }
 

@@ -29,6 +29,27 @@ export const ENTREPRISE_DOCUMENT_QUERY = `
   ORDER BY (p.filiale_id = ?) DESC, f.type DESC, f.nom
   LIMIT 1`;
 
+/**
+ * Logo de l'enseigne, pour la barre de menu : celui de l'établissement
+ * courant, sinon celui de la maison mère, sinon le premier chargé.
+ *
+ * Contrairement aux pièces, le menu ne cherche pas l'en-tête d'un
+ * établissement précis : il montre la maison. Une filiale dont la fiche n'a
+ * pas de logo garde donc celui de la maison mère, au lieu de retomber sur des
+ * initiales. Le logo principal (couleur) d'abord — c'est l'enseigne telle
+ * qu'elle est —, puis celui d'en-tête, puis le noir et blanc.
+ *
+ * Une seule colonne remonte : un logo pèse, et la requête est vivante.
+ */
+export const LOGO_ENSEIGNE_QUERY = `
+  SELECT COALESCE(NULLIF(p.logo_couleur, ''), NULLIF(p.logo_entete, ''), NULLIF(p.logo_noir_blanc, '')) AS logo
+  FROM parametres_filiale p
+  JOIN filiales f ON f.id = p.filiale_id
+  WHERE f.est_active != 0
+    AND COALESCE(NULLIF(p.logo_couleur, ''), NULLIF(p.logo_entete, ''), NULLIF(p.logo_noir_blanc, '')) IS NOT NULL
+  ORDER BY (p.filiale_id = ?) DESC, f.type DESC, f.nom
+  LIMIT 1`;
+
 /** Toutes les fiches reçues : le directeur passe de l'une à l'autre. */
 export const ENTREPRISES_QUERY = `
   SELECT p.*, f.nom AS filiale_nom, f.code AS filiale_code

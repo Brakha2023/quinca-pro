@@ -42,6 +42,24 @@ const temoinImpression = (page) => page.evaluate(() => {
   };
 });
 
+/**
+ * Ce que la feuille de style d'impression laisse d'un en-tête : est-il rendu,
+ * et son logo avec lui ? Mesuré en média `print`, le seul qui dise ce qui
+ * sort vraiment sur le papier. On attend d'abord, comme le bouton Imprimer,
+ * que la feuille ait lu la fiche de l'entreprise (voir `imprimerQuandPret`).
+ */
+const enteteImprime = async (page, selecteur) => {
+  await page.waitForFunction(() => !document.querySelector('#zone-impression [data-entete=attente]'));
+  await page.emulateMedia({ media: 'print' });
+  const etat = await page.evaluate((s) => {
+    const entete = document.querySelector(s);
+    const logo = entete?.querySelector('img[data-testid=document-logo]');
+    return { trouve: Boolean(entete), visible: Boolean(entete?.checkVisibility()), logo: Boolean(logo?.checkVisibility()) };
+  }, selecteur);
+  await page.emulateMedia({ media: null });
+  return etat;
+};
+
 (async () => {
   const { browser, page, erreurs } = await ouvrirNavigateur();
   const { filialeId, userId } = await simulerSession(page);
@@ -66,6 +84,8 @@ const temoinImpression = (page) => page.evaluate(() => {
     await stock.enregistrerEntree({ filialeId: F, utilisateurId: U }, { depot_id: depotId, type: 'ENTREE_ACHAT', reference: 'BL-1', motif: '', lignes: [{ article_id: a1, quantite: 100, cout_unitaire: 4500 }, { article_id: a2, quantite: 3, cout_unitaire: 8500 }] });
     const clients = new ClientsRepository(db);
     const clientId = await clients.create(F, clientFormSchema.parse({ raison_sociale: 'SARL KONÉ', plafond_credit: 50000 }));
+    // Sans plafond : le crédit lui est fermé, l'encaissement doit dire pourquoi.
+    await clients.create(F, clientFormSchema.parse({ raison_sociale: 'QUINCAILLERIE ABDOUL', plafond_credit: 0 }));
     const lireClient = async () => clientFromRow(await db.get('SELECT * FROM clients WHERE id = ?', [clientId]));
     const article = async (id) => articleFromRow(await db.get('SELECT * FROM articles WHERE id = ?', [id]));
     const ligne = (a, quantite, remise = 0) => ({ article_id: a.id, code: a.code, designation: a.designation, unite: a.unite, prix_unitaire_ttc: a.prix_vente, tva_percent: a.tva, quantite, remise_percent: remise });
@@ -92,12 +112,23 @@ const temoinImpression = (page) => page.evaluate(() => {
     catch (e) { out.refus = e.name; }
     out.nbVentes = (await db.get('SELECT count(*) AS n FROM ventes')).n;
 
-    // 4. Stock insuffisant → refusé (3 robinets, 2 vendus → 1 dispo)
+    // 4. Stock insuffisant → refusé (3 robinets, 2 vendus → 1 dispo), et
+    // plus aucun moyen de passer outre : l'ancien drapeau du gérant ne sert à rien.
     try { await ventes.enregistrer(ctx, { lignes: [ligne(await article(a2), 2)], remise: 0, client: null, paiement: { mode_paiement: 'ESPECES', montant_percu: 30000 }, livraison: null, notes: '' }); out.refusStock = 'NON'; }
     catch (e) { out.refusStock = e.name; }
-    // … sauf si forcé par un gérant
-    const v4 = await ventes.enregistrer({ ...ctx, autoriserStockNegatif: true }, { lignes: [ligne(await article(a2), 2)], remise: 2360, client: null, paiement: { mode_paiement: 'MOBILE_MONEY', montant_percu: 21240 }, livraison: null, notes: '' });
-    out.stockRobinetForce = (await db.get('SELECT quantite FROM stocks WHERE article_id = ?', [a2])).quantite;
+    try { await ventes.enregistrer({ ...ctx, autoriserStockNegatif: true }, { lignes: [ligne(await article(a2), 2)], remise: 0, client: null, paiement: { mode_paiement: 'ESPECES', montant_percu: 30000 }, livraison: null, notes: '' }); out.refusForce = 'NON'; }
+    catch (e) { out.refusForce = e.name; }
+    out.stockRobinetRefus = (await db.get('SELECT quantite FROM stocks WHERE article_id = ?', [a2])).quantite;
+    // 4 ter. Un prix modifié au prix d'achat du ciment (4 500 F) : la base refuse, rien n'est écrit.
+    const ventesAvantPrix = (await db.get('SELECT count(*) AS n FROM ventes')).n;
+    const cimentA = async (prix) => ({ ...ligne(await article(a1), 1), prix_unitaire_ttc: prix });
+    try { await ventes.enregistrer(ctx, { lignes: [await cimentA(4500)], remise: 0, client: null, paiement: { mode_paiement: 'ESPECES', montant_percu: 10000 }, livraison: null, notes: '' }); out.refusPrix = 'NON'; }
+    catch (e) { out.refusPrix = `${e.name} : ${e.message}`; }
+    out.ventesApresRefusPrix = (await db.get('SELECT count(*) AS n FROM ventes')).n - ventesAvantPrix;
+    // La marchandise arrive : l'entrée d'abord, la vente ensuite.
+    await stock.enregistrerEntree({ filialeId: F, utilisateurId: U }, { depot_id: depotId, type: 'ENTREE_ACHAT', reference: 'BL-2', motif: '', lignes: [{ article_id: a2, quantite: 1, cout_unitaire: 8500 }] });
+    const v4 = await ventes.enregistrer(ctx, { lignes: [ligne(await article(a2), 2)], remise: 2360, client: null, paiement: { mode_paiement: 'MOBILE_MONEY', montant_percu: 21240 }, livraison: null, notes: '' });
+    out.stockRobinetApresV4 = (await db.get('SELECT quantite FROM stocks WHERE article_id = ?', [a2])).quantite;
     out.v4ttc = v4.preparee.totaux.total_ttc;
 
     // 4 bis. Correction d'un ticket en attente : v1 passe de 10 à 6 sacs.
@@ -192,10 +223,14 @@ const temoinImpression = (page) => page.evaluate(() => {
   verifier(r.correction.statut === 'EN_ATTENTE', 'correction : le ticket reste en attente');
   verifier(/en attente/.test(r.refusCorrection), `correction refusée sur une vente validée : « ${r.refusCorrection} »`);
   verifier(r.refus === 'VenteInvalideError' && r.nbVentes === 2, 'crédit hors plafond refusé, rien écrit');
-  verifier(r.refusStock === 'StockInsuffisantError' && r.stockRobinetForce === -1 && r.v4ttc === 21240, 'stock insuffisant refusé, vente forcée par gérant → stock −1, remise de 2 360 F appliquée');
+  verifier(r.refusStock === 'StockInsuffisantError' && r.refusForce === 'StockInsuffisantError' && r.stockRobinetRefus === 1,
+    'stock insuffisant refusé, pour tout le monde : plus de vente forcée, le stock reste à 1');
+  verifier(r.refusPrix.startsWith("PrixSousAchatError : Prix trop bas pour Ciment 50kg") && r.refusPrix.endsWith("La vente n'est pas enregistrée.") && r.ventesApresRefusPrix === 0,
+    `prix modifié au prix d’achat : la base refuse, rien n’est écrit (« ${r.refusPrix} »)`);
+  verifier(r.stockRobinetApresV4 === 0 && r.v4ttc === 21240, 'après l’entrée d’un robinet, la vente passe : stock à 0, jamais en dessous, remise de 2 360 F appliquée');
   verifier(/Aucun code/.test(r.sansCode), `sans code de filiale, aucune annulation : « ${String(r.sansCode).slice(0, 60)}… »`);
   verifier(/incorrect/.test(r.mauvaisCode) && r.statutAvantAnnulation === 'EN_ATTENTE', 'mauvais code : la vente ne bouge pas');
-  verifier(r.apresAnnulation.client === 0 && r.apresAnnulation.statut === 'ANNULEE' && r.apresAnnulation.livraison === 'ANNULEE' && r.apresAnnulation.stockRobinet === 1, 'annulation : créance, livraison et stock contre-passés');
+  verifier(r.apresAnnulation.client === 0 && r.apresAnnulation.statut === 'ANNULEE' && r.apresAnnulation.livraison === 'ANNULEE' && r.apresAnnulation.stockRobinet === 2, 'annulation : créance, livraison et stock contre-passés');
   verifier(r.validees === 2, 'validation de journée : 2 ventes en attente validées (l’annulée ignorée)');
   // 35 400 (v1 corrigé) + 21 240 (v4) : c'est la validation qui remplit la caisse.
   verifier(r.reouverture.avant.caisse === 56640, `validation : l’encaissement entre en caisse (${r.reouverture.avant.caisse} F)`);
@@ -272,6 +307,36 @@ const temoinImpression = (page) => page.evaluate(() => {
   await ticket.locator('text=Robinet mitigeur').waitFor();
   verifier((await page.getByRole('dialog', { name: 'Articles' }).count()) === 0 && (await page.getByTestId('saisie-code').inputValue()) === '',
     'saisie d’un code exact : l’article va au ticket sans fenêtre, le champ se vide pour le suivant');
+
+  /*
+   * On ne vend pas ce que le dépôt n'a pas. Il reste 2 robinets : le
+   * troisième douchetté n'entre pas, le « + » se ferme, et une quantité tapée
+   * au-delà se signale et bloque l'encaissement — sans être rabotée en silence.
+   */
+  const champRobinet = ticket.getByRole('textbox', { name: 'Quantité de Robinet mitigeur' });
+  const ligneRobinet = ticket.locator('tr', { hasText: 'Robinet mitigeur' });
+  verifier((await texteDe(ligneRobinet)).includes('2 en stock'), 'la ligne dit ce qu’il reste au dépôt (2 robinets)');
+  await page.keyboard.type('rob-01');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('[data-testid=ticket-lignes] input[aria-label="Quantité de Robinet mitigeur"]')?.value === '2');
+  verifier(await ligneRobinet.getByRole('button', { name: 'Augmenter la quantité' }).isDisabled(), 'tout le stock au ticket : le « + » se ferme');
+  await page.keyboard.type('rob-01');
+  await page.keyboard.press('Enter');
+  await page.locator('[aria-live] > div', { hasText: "Robinet mitigeur : il n'en reste que 2 en stock (Dépôt principal), déjà au ticket." }).first().waitFor();
+  verifier((await champRobinet.inputValue()) === '2', 'un troisième robinet douchetté : refusé, l’écran dit pourquoi, le ticket reste à 2');
+  await champRobinet.fill('3');
+  await page.getByTestId('ligne-stock-insuffisant').waitFor();
+  verifier((await champRobinet.inputValue()) === '3' && (await texteDe(page.getByTestId('ligne-stock-insuffisant'))).includes('il n’en reste que 2'),
+    'quantité tapée au-delà du stock : gardée telle quelle, et la ligne se signale');
+  verifier(await page.getByRole('button', { name: 'ENCAISSER (F11)' }).isDisabled()
+    && await page.getByTestId('encaisser-especes').isDisabled()
+    && !(await page.getByTestId('mettre-en-brouillon').isDisabled()),
+  'stock insuffisant : encaisser et espèces fermés, le brouillon reste possible (rien ne sort du stock)');
+  verifier((await texteDe(page.getByTestId('ticket-bloque'))).includes('Stock insuffisant (Dépôt principal) pour Robinet mitigeur : 2 disponible(s), 3 au ticket'),
+    'le pied du ticket dit ce qui manque, et dans quel dépôt');
+  await page.keyboard.press('F8');
+  await page.locator('[aria-live] > div', { hasText: 'Stock insuffisant (Dépôt principal)' }).first().waitFor();
+  verifier((await page.getByRole('dialog', { name: 'Encaissement' }).count()) === 0, 'F8 sur un stock insuffisant : rien ne part, et l’écran dit pourquoi');
   await page.getByRole('button', { name: 'Retirer Robinet mitigeur' }).click();
   await ticket.locator('text=Robinet mitigeur').waitFor({ state: 'detached' });
   await page.getByTestId('saisie-code').fill('i');
@@ -326,9 +391,23 @@ const temoinImpression = (page) => page.evaluate(() => {
   verifier((await page.getByRole('dialog', { name: 'Réglages du poste de vente' }).count()) === 0, 'choix du dépôt : une petite fenêtre, pas les réglages du poste');
   await menuDepot.getByRole('menuitemradio', { name: /Magasin annexe/ }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid=choix-depot]').textContent.includes('Magasin annexe'));
+  // Le ticket se rejuge sur le stock du nouveau dépôt : l'annexe n'a pas de ciment.
+  await page.getByTestId('ligne-stock-insuffisant').waitFor();
+  verifier((await texteDe(page.getByTestId('ligne-stock-insuffisant'))).includes('En rupture dans ce dépôt')
+    && await page.getByRole('button', { name: 'ENCAISSER (F11)' }).isDisabled(),
+  'dépôt sans stock : la ligne se signale, et le ticket ne s’encaisse plus');
   await page.getByTestId('ouvrir-articles').click();
-  await fenetreArticles.getByRole('option', { name: /CIM-50/ }).filter({ hasText: 'Rupture' }).waitFor();
+  const cimentEnRupture = fenetreArticles.getByRole('option', { name: /CIM-50/ }).filter({ hasText: 'Rupture' });
+  await cimentEnRupture.waitFor();
   verifier((await texteDe(fenetreArticles)).includes('Stock du dépôt Magasin annexe'), 'la fenêtre des articles montre le stock du dépôt choisi');
+  verifier((await cimentEnRupture.getAttribute('aria-disabled')) === 'true', 'un article en rupture reste visible, mais grisé');
+  // Au clavier, comme au comptoir : le code, puis Entrée.
+  await page.keyboard.type('CIM-50');
+  await page.keyboard.press('Enter');
+  await fenetreArticles.getByTestId('catalogue-refus').waitFor();
+  verifier((await texteDe(fenetreArticles.getByTestId('catalogue-refus'))) === "Ciment 50kg : en rupture (Magasin annexe). L'article ne peut pas être vendu."
+    && (await champQuantite.inputValue()) === '2',
+  'choisir un article en rupture : il ne va pas au ticket, et la fenêtre dit pourquoi');
   await page.keyboard.press('Escape');
   await fenetreArticles.waitFor({ state: 'detached' });
   const reglagesApres = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('quinca-reglages-poste')).state.parFiliale)[0]);
@@ -338,7 +417,44 @@ const temoinImpression = (page) => page.evaluate(() => {
   await page.getByTestId('choix-depot').click();
   await menuDepot.getByRole('menuitemradio', { name: /Dépôt principal/ }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid=choix-depot]').textContent.includes('Dépôt principal'));
-  verifier(true, 'et on revient au dépôt principal d’un clic');
+  await page.getByTestId('ligne-stock-insuffisant').waitFor({ state: 'detached' });
+  verifier(!(await page.getByRole('button', { name: 'ENCAISSER (F11)' }).isDisabled()),
+    'et on revient au dépôt principal d’un clic : son stock couvre le ticket, qui s’encaisse de nouveau');
+
+  /*
+   * Le prix se modifie au comptoir, par tout caissier. Au-dessus du prix
+   * d'achat du ciment (4 500 F), il passe ; au prix d'achat ou en dessous, la
+   * ligne se signale et le ticket ne s'encaisse pas. Le prix du catalogue
+   * repasse toujours.
+   */
+  const champPrix = ticket.getByRole('textbox', { name: 'Prix de Ciment 50kg' });
+  const encaisserFerme = async () => (await page.getByRole('button', { name: 'ENCAISSER (F11)' }).isDisabled())
+    && (await page.getByTestId('encaisser-especes').isDisabled());
+  verifier((await champPrix.inputValue()) === '5\u202f900', 'le prix de la ligne se saisit, et part du prix du catalogue');
+  await champPrix.fill('6500');
+  await attendreTotal('13000F');
+  verifier((await texteDe(ticket.getByTestId('prix-catalogue'))) === 'Catalogue : 5 900 F' && !(await encaisserFerme()),
+    'prix monté à 6 500 F : le total suit, le prix du catalogue est rappelé, la vente s’encaisse');
+  await champPrix.fill('4500');
+  await page.getByTestId('ligne-prix-trop-bas').waitFor();
+  verifier((await texteDe(page.getByTestId('ligne-prix-trop-bas'))).includes('Prix trop bas : il doit dépasser le prix d’achat (4 500 F).'),
+    'prix ramené au prix d’achat : refusé, la ligne dit le prix à dépasser');
+  verifier(await encaisserFerme() && !(await page.getByTestId('mettre-en-brouillon').isDisabled()),
+    'prix trop bas : encaisser et espèces fermés, le brouillon reste possible');
+  verifier((await texteDe(page.getByTestId('ticket-bloque'))) === "Prix trop bas pour Ciment 50kg : 4 500 F ne dépasse pas le prix d'achat (4 500 F). Remontez le prix.",
+    'le pied du ticket dit quel prix ne tient pas, et le prix d’achat à dépasser');
+  await page.keyboard.press('F8');
+  await page.locator('[aria-live] > div', { hasText: 'Prix trop bas pour Ciment 50kg' }).first().waitFor();
+  verifier((await page.getByRole('dialog', { name: 'Encaissement' }).count()) === 0, 'F8 sur un prix trop bas : rien ne part, et l’écran dit pourquoi');
+  await champPrix.fill('4000');
+  await attendreTotal('8000F');
+  verifier(await encaisserFerme(), 'en dessous du prix d’achat : toujours fermé');
+  await champPrix.fill('4501');
+  await page.getByTestId('ligne-prix-trop-bas').waitFor({ state: 'detached' });
+  verifier(!(await encaisserFerme()), 'un franc au-dessus du prix d’achat : le prix passe');
+  await champPrix.fill('5900');
+  await attendreTotal('11800F');
+  verifier((await ticket.getByTestId('prix-catalogue').count()) === 0, 'retour au prix du catalogue : plus rien à rappeler');
 
   // La remise se saisit en francs, sur la vente entière : plus de pourcentage,
   // et plus rien à ventiler article par article.
@@ -472,8 +588,36 @@ const temoinImpression = (page) => page.evaluate(() => {
   await attendreTotal('11800F');
 
   await page.keyboard.press('F11');
-  await page.getByRole('dialog', { name: 'Encaissement' }).waitFor();
+  const encaissement = page.getByRole('dialog', { name: 'Encaissement' });
+  await encaissement.waitFor();
   verifier((await page.getByRole('dialog', { name: 'Articles' }).count()) === 0, 'F11 depuis la fenêtre des articles : elle cède la place à l’encaissement');
+
+  // « Crédit » ne disparaît plus : grisé, avec la raison et le remède.
+  const boutonCredit = encaissement.getByRole('button', { name: 'Crédit client' });
+  verifier(await boutonCredit.isDisabled()
+    && (await encaissement.getByTestId('credit-ferme').textContent()) === 'Crédit : rattachez d’abord un client au ticket.',
+    'encaissement au comptoir : Crédit grisé, l’écran demande de rattacher un client');
+  const choisirClient = async (nom) => {
+    await encaissement.getByRole('button', { name: 'Retour' }).click();
+    await page.locator('button', { has: page.locator('p', { hasText: /^Client$/ }) }).click();
+    const fenetre = page.locator('h3', { hasText: 'Sélectionner un client' });
+    await fenetre.waitFor();
+    await page.getByRole('button', { name: nom }).click();
+    await fenetre.waitFor({ state: 'detached' });
+    await page.keyboard.press('F11');
+    await encaissement.waitFor();
+  };
+  await choisirClient(/QUINCAILLERIE ABDOUL/);
+  verifier(await boutonCredit.isDisabled()
+    && (await encaissement.getByTestId('credit-ferme').textContent())
+      === 'Crédit fermé : le plafond de crédit de QUINCAILLERIE ABDOUL est à 0 F. Fixez-le dans sa fiche (Clients → Modifier) pour lui vendre à crédit.',
+    'client sans plafond : Crédit grisé, l’écran dit où fixer le plafond');
+  await boutonCredit.click({ force: true });
+  verifier((await encaissement.getByTestId('montant-percu').count()) === 1, 'un clic sur Crédit grisé ne le choisit pas : le montant reçu reste demandé');
+  await choisirClient(/SARL KONÉ/);
+  verifier(!(await boutonCredit.isDisabled()) && (await encaissement.getByTestId('credit-ferme').count()) === 0,
+    'client avec plafond : Crédit ouvert, sans message');
+  await choisirClient(/Client comptoir/);
   await page.getByTestId('montant-percu').fill('12000');
   await page.getByRole('button', { name: 'Valider la vente' }).click();
   await page.getByRole('dialog', { name: 'Vente enregistrée' }).waitFor();
@@ -513,6 +657,8 @@ const temoinImpression = (page) => page.evaluate(() => {
   verifier(logosFacture.feuilles === 2 && logosFacture.logos === 2 && logosFacture.decodes === 2,
     `facture choisie après la vente : chaque exemplaire part avec son logo, décodé (${JSON.stringify(logosFacture)})`);
   verifier((await liasse.locator('img[data-testid=document-logo]').first().getAttribute('src')) === LOGO_COULEUR, 'facture A4 : le logo couleur');
+  const enteteLiasse = await enteteImprime(page, '#zone-impression.liasse .facture-entete');
+  verifier(enteteLiasse.visible && enteteLiasse.logo, `facture A4 du comptoir : l’en-tête et le logo sortent sur le papier (${JSON.stringify(enteteLiasse)})`);
   const facture = liasse.locator('.facture').first();
   const papier = await texteDe(facture);
   // La facture imprime le numéro **court** : c'est celui que le client emporte,
@@ -627,6 +773,9 @@ const temoinImpression = (page) => page.evaluate(() => {
   verifier(feuille.includes('annulée(s), hors totaux'), 'journal des ventes : la vente annulée est signalée et hors totaux');
   verifier(!feuille.includes('Point de Vente') && !feuille.includes('Consolidation'), 'journal des ventes : ni menu ni bandeau de l’application');
   verifier(feuille.includes('Visa du gérant'), 'journal des ventes : emplacement de visa');
+  const enteteJournal = await enteteImprime(page, '#zone-impression .document-entete');
+  verifier(enteteJournal.visible && enteteJournal.logo,
+    `journal des ventes : l’en-tête et le logo sortent sur le papier (${JSON.stringify(enteteJournal)})`);
   await journal.getByRole('button', { name: "Fermer l'aperçu" }).click();
   await page.locator('tbody tr').first().getByTitle('Détail').click();
   await page.getByRole('dialog').locator('td', { hasText: 'Ciment' }).waitFor();
@@ -645,6 +794,15 @@ const temoinImpression = (page) => page.evaluate(() => {
   const logosReedition = await page.evaluate(() => window.__logos);
   verifier(logosReedition.length === 1, 'réédition : document envoyé à l’impression');
   verifier(logosReedition[0].logos === 1 && logosReedition[0].decodes === 1, `réédition : la facture ressort avec son logo (${JSON.stringify(logosReedition[0])})`);
+  /*
+   * Présent dans la page ne veut pas dire imprimé : la règle Ctrl+P qui
+   * retire la barre du haut de l'application visait toute balise `<header>`,
+   * et l'en-tête de la facture en est une. Le logo était là, décodé — et
+   * absent du papier. Seul le média `print` le montre.
+   */
+  const enteteFacture = await enteteImprime(page, '#zone-impression .facture-entete');
+  verifier(enteteFacture.visible && enteteFacture.logo,
+    `réédition (menu Ventes) : l’en-tête et le logo sortent sur le papier (${JSON.stringify(enteteFacture)})`);
 
   // Annulation depuis l'interface : motif, puis le code que le gérant dicte.
   const enAttenteAvant = await page.locator('tbody tr', { hasText: 'En attente' }).count();
@@ -733,7 +891,14 @@ const temoinImpression = (page) => page.evaluate(() => {
   await page.keyboard.type('CIM-50');
   await page.keyboard.press('Enter');
   await ticket.locator('text=Ciment 50kg').waitFor();
-  // F8 depuis la fenêtre des articles : on a choisi, on encaisse.
+  // Le prix se négocie au ticket, puis on rouvre la fenêtre des articles :
+  // F8 y marche aussi — on a choisi, on encaisse.
+  await page.keyboard.press('Escape');
+  await fenetreArticles.waitFor({ state: 'detached' });
+  await ticket.getByRole('textbox', { name: 'Prix de Ciment 50kg' }).fill('6500');
+  await attendreTotal('6500F');
+  await page.keyboard.press('F2');
+  await fenetreArticles.waitFor();
   await page.keyboard.press('F8');
   const venteDirecte = page.getByRole('dialog', { name: 'Vente enregistrée' });
   await venteDirecte.waitFor();
@@ -746,10 +911,85 @@ const temoinImpression = (page) => page.evaluate(() => {
   verifier((await liasseDirecte.locator('.facture').count()) === 2 && (await liasseDirecte.locator('[data-testid=bl-numero]').count()) === 0,
     'F8 : facture ×2, sans bon de livraison quand rien n’est livré');
   verifier((await texteDe(venteDirecte)).includes('Espèces') && !(await texteDe(venteDirecte)).includes('Rendu'), 'F8 : vente en espèces au compte juste');
-  verifier((await liasseDirecte.locator('[data-testid=facture-paye]').first().textContent()).replace(/\s+/g, ' ') === '5 900', 'F8 : la facture porte le montant payé');
+  verifier((await liasseDirecte.locator('[data-testid=facture-paye]').first().textContent()).replace(/\s+/g, ' ') === '6 500', 'F8 : la facture porte le montant payé, au prix négocié');
+  const ligneNegociee = await page.evaluate(async () => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    return db.get('SELECT prix_unitaire_ttc, total_ttc FROM lignes_vente ORDER BY created_at DESC LIMIT 1');
+  });
+  verifier(ligneNegociee.prix_unitaire_ttc === 6500 && ligneNegociee.total_ttc === 6500,
+    `la vente garde le prix tapé au comptoir (${JSON.stringify(ligneNegociee)})`);
   await page.keyboard.press('Escape');
   await page.locator('text=Panier vide').waitFor();
   verifier(true, 'F8 : le comptoir est libre pour le client suivant');
+
+  /*
+   * Raccourcis en bas à gauche : « Ventes » mène au journal, « Règlement
+   * client » encaisse un versement sans quitter la caisse. Ni l'un ni l'autre
+   * ne perd le ticket en cours.
+   */
+  await page.waitForFunction(() => document.activeElement?.dataset.testid === 'saisie-code');
+  await page.keyboard.type('CIM-50');
+  await page.keyboard.press('Enter');
+  await ticket.locator('text=Ciment 50kg').waitFor();
+  await page.locator('button', { has: page.locator('p', { hasText: /^Client$/ }) }).click();
+  await page.locator('h3', { hasText: 'Sélectionner un client' }).waitFor();
+  await page.getByRole('button', { name: /SARL KONÉ/ }).click();
+  await page.locator('h3', { hasText: 'Sélectionner un client' }).waitFor({ state: 'detached' });
+  const raccourcis = page.getByTestId('raccourcis-pos');
+  verifier((await raccourcis.getByTestId('raccourci-ventes').isVisible()) && (await raccourcis.getByTestId('raccourci-reglement-client').isVisible()),
+    'raccourcis du point de vente : « Ventes » et « Règlement client », en bas à gauche');
+  const soldeKoneAvant = await page.evaluate(async () => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    return (await db.get("SELECT solde_actuel FROM clients WHERE raison_sociale = 'SARL KONÉ'")).solde_actuel;
+  });
+  await raccourcis.getByTestId('raccourci-reglement-client').click();
+  const choixReglement = page.getByRole('dialog', { name: 'Règlement client' });
+  await choixReglement.waitFor();
+  // La liste des clients descend juste après l'ouverture : on attend qu'elle porte le client du ticket.
+  const clientPropose = await page.waitForFunction(
+    () => document.querySelector('[role=dialog] [data-testid=select-client]')?.selectedOptions[0]?.textContent.includes('SARL KONÉ'),
+    null, { timeout: 5000 },
+  ).then(() => true, () => false);
+  verifier(clientPropose, 'règlement depuis la caisse : le client du ticket est proposé');
+  await choixReglement.getByTestId('continuer-reglement-pos').click();
+  const fenetreReglement = page.getByRole('dialog', { name: 'Règlement — SARL KONÉ' });
+  await fenetreReglement.waitFor();
+  await page.waitForFunction(() => document.querySelector('#reglement-form select[name=caisse_id]')?.value, null, { timeout: 5000 }).catch(() => {});
+  const caisseProposee = await page.locator('#reglement-form select[name=caisse_id]').inputValue();
+  const caisseDuPoste = await page.evaluate(async () => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    return (await db.get('SELECT caisse_id FROM ventes ORDER BY created_at DESC LIMIT 1')).caisse_id;
+  });
+  verifier(caisseProposee !== '' && caisseProposee === caisseDuPoste, `règlement depuis la caisse : la caisse du poste est proposée d’office (${caisseProposee} · ${caisseDuPoste})`);
+  await page.locator('#reglement-form input[name=montant]').fill('5000');
+  await fenetreReglement.getByRole('button', { name: 'Encaisser', exact: true }).click();
+  await page.locator('[aria-live]', { hasText: 'Règlement REG-' }).waitFor();
+  await fenetreReglement.waitFor({ state: 'detached' });
+  const apresReglement = await page.evaluate(async () => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    const r = await db.get("SELECT r.montant, r.caisse_id FROM reglements_clients r JOIN clients c ON c.id = r.client_id WHERE c.raison_sociale = 'SARL KONÉ' ORDER BY r.created_at DESC LIMIT 1");
+    const c = await db.get("SELECT solde_actuel FROM clients WHERE raison_sociale = 'SARL KONÉ'");
+    return { ...r, solde: c.solde_actuel };
+  });
+  verifier(apresReglement.montant === 5000 && apresReglement.caisse_id === caisseDuPoste && apresReglement.solde === soldeKoneAvant - 5000,
+    `règlement encaissé sur la caisse du poste, solde du client diminué de 5 000 (${JSON.stringify(apresReglement)} · avant ${soldeKoneAvant})`);
+  verifier((await ticket.locator('text=Ciment 50kg').count()) === 1, 'après le règlement, le ticket en cours est intact');
+  // Le ticket gardait une copie du client : elle est relue, son solde n'est plus celui d'avant le versement.
+  const soldeAffiche = (await page.locator('button', { has: page.locator('p', { hasText: /^Client$/ }) }).textContent()).replace(/[\u202f\u00a0]/g, ' ');
+  const attendu = Math.abs(soldeKoneAvant - 5000).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ');
+  verifier(soldeKoneAvant - 5000 === 0 ? !/\d F/.test(soldeAffiche) : soldeAffiche.includes(`${attendu} F`),
+    `le ticket affiche le solde du client après le versement (${soldeAffiche})`);
+
+  await raccourcis.getByTestId('raccourci-ventes').click();
+  await page.waitForURL(/#\/ventes/);
+  await page.locator('tbody tr').first().waitFor();
+  verifier(true, 'le raccourci « Ventes » ouvre le journal des ventes');
+  await page.goto(`${BASE_URL}/#/pos`);
+  await ticket.locator('text=Ciment 50kg').waitFor();
+  verifier(true, 'retour au point de vente : le ticket en cours attendait');
+  await page.waitForFunction(() => document.activeElement?.dataset.testid === 'saisie-code');
+  await page.keyboard.press('F10');
+  await page.locator('text=Panier vide').waitFor();
   await page.goto(`${BASE_URL}/#/ventes`);
   await page.locator('tbody tr', { hasText: 'En attente' }).first().waitFor();
   await page.locator('thead input[type=checkbox]').check();

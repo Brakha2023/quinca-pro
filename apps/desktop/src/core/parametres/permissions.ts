@@ -42,7 +42,8 @@ export const CATALOGUE_PERMISSIONS: ModulePermissions[] = [
       { code: 'ventes.valider', libelle: 'Valider une vente en attente' },
       { code: 'ventes.annuler', libelle: 'Annuler une vente validée', detail: 'Remet la marchandise en stock et solde la créance.' },
       { code: 'ventes.remise', libelle: 'Accorder une remise' },
-      { code: 'ventes.forcer_stock', libelle: 'Vendre malgré un stock insuffisant', detail: 'La vente passe et le stock devient négatif : c\'est un engagement.' },
+      // Plus de « vendre malgré un stock insuffisant » : la règle vaut pour
+      // tous les rôles (voir `core/ventes/stockTicket`).
     ],
   },
   {

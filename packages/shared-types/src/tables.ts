@@ -420,6 +420,19 @@ export const TABLES = {
     filiale_id: 'text',
     created_at: 'text',
   },
+  /**
+   * Part d'un versement client affectée à une facture (migration
+   * `imputations_reglements_clients`). Un versement peut en porter plusieurs ;
+   * ce qui n'est imputé nulle part reste une avance.
+   */
+  imputations_reglements_clients: {
+    reglement_id: 'text',
+    vente_id: 'text',
+    client_id: 'text',
+    montant: 'real',
+    filiale_id: 'text',
+    created_at: 'text',
+  },
   livraisons: {
     numero: 'text',
     /**
@@ -676,6 +689,7 @@ export type LigneVenteRow = Row<'lignes_vente'>;
 export type VenteBrouillonRow = Row<'ventes_brouillons'>;
 export type DepenseRow = Row<'depenses'>;
 export type ReglementClientRow = Row<'reglements_clients'>;
+export type ImputationReglementClientRow = Row<'imputations_reglements_clients'>;
 export type LivraisonRow = Row<'livraisons'>;
 export type CommandeFournisseurRow = Row<'commandes_fournisseurs'>;
 export type ReglementFournisseurRow = Row<'reglements_fournisseurs'>;

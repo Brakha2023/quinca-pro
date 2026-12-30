@@ -2,7 +2,6 @@ import { usePOSStore } from '../../stores/pos.store';
 import { useState } from 'react';
 import { Cog6ToothIcon } from '@heroicons/react/24/outline';
 import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
-import { usePermissions } from '../../auth/usePermissions';
 import { useFilialeCourante } from '../../auth/useFilialeCourante';
 import ChoixDepot from '../../features/pos/ChoixDepot';
 import PosteModal from '../../features/pos/PosteModal';
@@ -18,7 +17,6 @@ import { useDeriveHorloge } from '../../features/sync/useDeriveHorloge';
 export default function POSPage() {
   const { filialeId, estVueConsolidee } = useFilialeCourante();
   const { utilisateur } = useCurrentUtilisateur();
-  const { peut } = usePermissions();
   const proforma = usePOSStore((s) => s.proforma);
   const ticketEnCours = usePOSStore((s) => s.lignes.length > 0);
   const poste = usePoste(filialeId);
@@ -72,7 +70,6 @@ export default function POSPage() {
     caisseCode: poste.caisse!.code ?? 'CAISSE',
     depotId: poste.depot!.id,
   };
-  const peutForcerStock = peut('ventes.forcer_stock');
 
   return (
     <div className="h-full flex flex-col gap-3 min-h-0">
@@ -84,7 +81,7 @@ export default function POSPage() {
         <button onClick={() => setReglages(true)} className="flex items-center gap-1 hover:text-neutral-800"><Cog6ToothIcon className="w-4 h-4" /> Réglages du poste</button>
       </div>
       <div className="flex-1 min-h-0">
-        <TicketPanel ctx={ctx} peutForcerStock={peutForcerStock} depot={poste.depot!.nom ?? ''} format={poste.format} />
+        <TicketPanel ctx={ctx} depot={poste.depot!.nom ?? ''} format={poste.format} />
       </div>
     </div>
   );

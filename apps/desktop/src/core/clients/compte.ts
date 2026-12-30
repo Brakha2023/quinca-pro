@@ -1,5 +1,6 @@
 import { arrondirMontant } from '../commun/prix';
 import { JOURS_PERIODE_REGLEMENT, type Client } from './client';
+import { imputeParFacture, imputeParVersement, type ImputationClient } from './imputation';
 import { LIBELLES_TYPE_REGLEMENT, type ReglementClient } from './reglement';
 
 /** Facture (vente) telle que vue par le compte client. */
@@ -25,18 +26,47 @@ export interface LigneReleveClient {
 }
 
 /**
+ * Numéros des factures réglées par chaque versement, dans l'ordre des
+ * factures. Une facture absente du poste (sortie de la fenêtre) est omise.
+ */
+export function facturesRegleesParVersement(
+  imputations: readonly Pick<ImputationClient, 'reglement_id' | 'vente_id'>[],
+  factures: ReadonlyArray<Pick<FactureClient, 'id' | 'numero' | 'date_vente'>>,
+): Map<string, string[]> {
+  const parId = new Map(factures.map((f) => [f.id, f]));
+  const numeros = new Map<string, Array<Pick<FactureClient, 'numero' | 'date_vente'>>>();
+  for (const i of imputations) {
+    const f = parId.get(i.vente_id);
+    if (f) numeros.set(i.reglement_id, [...(numeros.get(i.reglement_id) ?? []), f]);
+  }
+  return new Map([...numeros].map(([r, fs]) => [r, fs.sort((a, b) => a.date_vente.localeCompare(b.date_vente)).map((f) => f.numero)]));
+}
+
+/** Désignation d'un versement : bon payé au comptoir, factures réglées, ou avance. */
+export function designationVersement(
+  r: Pick<ReglementClient, 'vente_id'>,
+  factures: readonly string[] | undefined,
+): string {
+  if (r.vente_id) return 'Bon payé';
+  if (factures && factures.length > 0) return `${factures.length > 1 ? 'Factures réglées' : 'Facture réglée'} : ${factures.join(', ')}`;
+  return 'Avance payée';
+}
+
+/**
  * Relevé chronologique : solde d'ouverture, puis chaque facture (non annulée)
  * et chaque règlement, avec solde cumulé. Le solde final est la créance du
- * compte (négatif = avoir).
+ * compte (négatif = avoir). Un versement imputé nomme les factures qu'il règle.
  */
 export function construireReleveClient(
   client: Pick<Client, 'solde_initial' | 'date_effet_solde'>,
-  factures: Array<Pick<FactureClient, 'numero' | 'date_vente' | 'total_ttc' | 'statut'>>,
-  reglements: Array<Pick<ReglementClient, 'numero' | 'date_reglement' | 'montant' | 'type_reglement' | 'vente_id'>>,
+  factures: Array<Pick<FactureClient, 'numero' | 'date_vente' | 'total_ttc' | 'statut'> & { id?: string }>,
+  reglements: Array<Pick<ReglementClient, 'numero' | 'date_reglement' | 'montant' | 'type_reglement' | 'vente_id'> & { id?: string }>,
+  imputations: readonly Pick<ImputationClient, 'reglement_id' | 'vente_id'>[] = [],
 ): LigneReleveClient[] {
+  const reglees = facturesRegleesParVersement(imputations, factures.filter((f): f is typeof f & { id: string } => Boolean(f.id)));
   const evenements = [
     ...factures.filter((f) => f.statut !== 'ANNULEE').map((f) => ({ date: f.date_vente, piece: f.numero, designation: 'Facture', facture: f.total_ttc, reglement: 0 })),
-    ...reglements.map((r) => ({ date: r.date_reglement, piece: r.numero, designation: `${r.vente_id ? 'Bon payé' : 'Avance payée'} (${LIBELLES_TYPE_REGLEMENT[r.type_reglement]})`, facture: 0, reglement: r.montant })),
+    ...reglements.map((r) => ({ date: r.date_reglement, piece: r.numero, designation: `${designationVersement(r, r.id ? reglees.get(r.id) : undefined)} (${LIBELLES_TYPE_REGLEMENT[r.type_reglement]})`, facture: 0, reglement: r.montant })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   let solde = client.solde_initial;
   const releve: LigneReleveClient[] = [{ date: client.date_effet_solde ?? '', piece: '', designation: 'Solde initial', facture: 0, reglement: 0, disponibilite: Math.max(-solde, 0), solde }];
@@ -49,8 +79,11 @@ export function construireReleveClient(
 
 export interface VersementLettre {
   reglement_id: string;
-  /** Bon payé = règlement affecté à une vente ; avance payée = acompte libre. */
-  nature: 'BON_PAYE' | 'AVANCE_PAYEE';
+  /**
+   * Bon payé = règlement d'une vente au comptoir ; factures réglées =
+   * versement imputé sur une ou plusieurs factures ; avance payée = acompte libre.
+   */
+  nature: 'BON_PAYE' | 'FACTURES_REGLEES' | 'AVANCE_PAYEE';
   apport: number;
   utilise: number;
   disponibilite: number;
@@ -58,16 +91,25 @@ export interface VersementLettre {
 
 /**
  * Lettrage des versements d'un client : un « bon payé » est entièrement
- * utilisé par sa vente ; une « avance payée » est consommée, dans l'ordre
- * chronologique (FIFO), par la part à crédit des ventes postérieures qui n'a
- * pas été réglée directement. Ce qui reste est la disponibilité de l'avance.
+ * utilisé par sa vente ; un versement imputé est utilisé d'emblée à hauteur de
+ * ses imputations ; le reste d'un versement (toute l'« avance payée ») est
+ * consommé, dans l'ordre chronologique (FIFO), par la part à crédit des ventes
+ * postérieures qui n'a pas été réglée directement ni par imputation. Ce qui
+ * reste est la disponibilité du versement.
  */
 export function lettrerVersements(
   reglements: Array<Pick<ReglementClient, 'id' | 'date_reglement' | 'montant' | 'vente_id'>>,
   factures: Array<Pick<FactureClient, 'id' | 'date_vente' | 'total_ttc' | 'statut'>>,
+  imputations: readonly ImputationClient[] = [],
 ): VersementLettre[] {
-  const regleDirectement = new Map<string, number>();
+  // Une imputation sur une facture annulée ne paie plus rien : l'argent
+  // redevient une avance, comme le solde du compte le dit déjà. Une facture
+  // absente du poste (sortie de la fenêtre) garde, elle, ce qui lui a été imputé.
+  const annulees = new Set(factures.filter((f) => f.statut === 'ANNULEE').map((f) => f.id));
+  const valables = imputations.filter((i) => !annulees.has(i.vente_id));
+  const regleDirectement = imputeParFacture(valables);
   for (const r of reglements) if (r.vente_id) regleDirectement.set(r.vente_id, (regleDirectement.get(r.vente_id) ?? 0) + r.montant);
+  const imputeVersement = imputeParVersement(valables);
 
   type Evt = { date: string; type: 'AVANCE'; r: (typeof reglements)[number] } | { date: string; type: 'FACTURE'; aCouvrir: number };
   const evenements: Evt[] = [
@@ -77,7 +119,11 @@ export function lettrerVersements(
 
   const avances: VersementLettre[] = [];
   for (const e of evenements) {
-    if (e.type === 'AVANCE') { avances.push({ reglement_id: e.r.id, nature: 'AVANCE_PAYEE', apport: e.r.montant, utilise: 0, disponibilite: e.r.montant }); continue; }
+    if (e.type === 'AVANCE') {
+      const impute = Math.min(imputeVersement.get(e.r.id) ?? 0, e.r.montant);
+      avances.push({ reglement_id: e.r.id, nature: impute > 0 ? 'FACTURES_REGLEES' : 'AVANCE_PAYEE', apport: e.r.montant, utilise: impute, disponibilite: arrondirMontant(e.r.montant - impute) });
+      continue;
+    }
     let reste = e.aCouvrir;
     for (const a of avances) {
       if (reste <= 0) break;
@@ -91,7 +137,7 @@ export function lettrerVersements(
   return [...avances, ...bons];
 }
 
-export const LIBELLES_NATURE_VERSEMENT: Record<VersementLettre['nature'], string> = { BON_PAYE: 'Bon payé', AVANCE_PAYEE: 'Avance payée' };
+export const LIBELLES_NATURE_VERSEMENT: Record<VersementLettre['nature'], string> = { BON_PAYE: 'Bon payé', FACTURES_REGLEES: 'Factures réglées', AVANCE_PAYEE: 'Avance payée' };
 
 /** Date limite de paiement d'une facture selon la période de règlement du client. */
 export function echeanceFacture(dateVente: string, periode: Client['periode_reglement']): Date {
@@ -103,7 +149,8 @@ export function echeanceFacture(dateVente: string, periode: Client['periode_regl
 export interface ContexteRelanceClient {
   filiale: { nom: string; telephone?: string | null };
   client: Pick<Client, 'raison_sociale' | 'civilite' | 'contact' | 'solde_actuel' | 'periode_reglement'>;
-  facturesImpayees: Array<Pick<FactureClient, 'numero' | 'date_vente' | 'reste_a_payer'>>;
+  /** `reste_du` : ce qu'il reste vraiment à payer (voir `restesDusFactures`), pas la part à crédit du jour de la vente. */
+  facturesImpayees: Array<Pick<FactureClient, 'numero' | 'date_vente'> & { reste_du: number }>;
   signataire: string;
   aujourdhui?: Date;
 }
@@ -117,7 +164,7 @@ export function composerRelanceClient(ctx: ContexteRelanceClient, formaterMontan
     lignes.push('Sauf erreur de notre part, les factures suivantes restent impayées :');
     for (const f of ctx.facturesImpayees) {
       const retard = Math.floor((auj.getTime() - echeanceFacture(f.date_vente, ctx.client.periode_reglement).getTime()) / 86_400_000);
-      lignes.push(`  - ${f.numero} du ${formaterDate(f.date_vente)} — reste dû ${formaterMontant(f.reste_a_payer)}${retard > 0 ? ` (échue depuis ${retard} jour${retard > 1 ? 's' : ''})` : ''}`);
+      lignes.push(`  - ${f.numero} du ${formaterDate(f.date_vente)} — reste dû ${formaterMontant(f.reste_du)}${retard > 0 ? ` (échue depuis ${retard} jour${retard > 1 ? 's' : ''})` : ''}`);
     }
     lignes.push('');
   }

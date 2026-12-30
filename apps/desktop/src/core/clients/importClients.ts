@@ -1,6 +1,6 @@
 import { nombreImport, type Cellule } from '../articles';
 import {
-  dateImport, parcourirTiers, preparerImportTiers, texteCellule, trouverEnteteTiers,
+  dateImport, parcourirTiers, preparerImportTiers, soldeOuvertureImport, texteCellule, trouverEnteteTiers,
   type EnteteTiersTrouve, type ExistantsTiers, type LigneIgnoree,
 } from '../commun/importTiers';
 
@@ -14,7 +14,7 @@ import {
  */
 
 export type ColonneImportClient =
-  | 'code' | 'raison_sociale' | 'solde_initial' | 'date_effet_solde'
+  | 'code' | 'raison_sociale' | 'solde_initial' | 'montant_du' | 'date_effet_solde'
   | 'mobile' | 'telephone' | 'adresse' | 'ville' | 'contact' | 'email'
   | 'numero_rc' | 'numero_cc' | 'plafond_credit' | 'groupe';
 
@@ -23,11 +23,16 @@ export type ColonneImportClient =
  * l'espace). Plusieurs façons de nommer la même colonne sont admises : un
  * fichier tenu à la main dit « NOM », un export d'ancien logiciel dit
  * « RAISON SOCIALE », et le cahier du gérant dit « CLIENT ».
+ *
+ * Le solde d'ouverture a deux colonnes, qui ne se lisent pas au même signe
+ * (voir `soldeOuvertureImport`) : `solde_initial`, au signe de l'écran
+ * (`-` dû, `+` avance), et `montant_du`, une créance dite par son nom.
  */
 export const ENTETES_IMPORT_CLIENT: Record<ColonneImportClient, string[]> = {
   code: ['CODE', 'CODE CLIENT', 'REFERENCE', 'REF', 'N COMPTE', 'NUMERO COMPTE'],
   raison_sociale: ['RAISON SOCIALE', 'NOM', 'CLIENT', 'DESIGNATION', 'LIBELLE'],
-  solde_initial: ['SOLDE INITIAL', 'SOLDE', 'SOLDE D OUVERTURE', 'SOLDE OUVERTURE', 'CREANCE', 'DU', 'RESTE A PAYER', 'ANCIEN SOLDE'],
+  solde_initial: ['SOLDE INITIAL', 'SOLDE', 'SOLDE D OUVERTURE', 'SOLDE OUVERTURE', 'ANCIEN SOLDE'],
+  montant_du: ['CREANCE', 'DU', 'RESTE A PAYER'],
   date_effet_solde: ['DATE SOLDE', 'DATE EFFET', 'DATE D EFFET', 'ARRETE AU', 'AU'],
   mobile: ['MOBILE', 'PORTABLE', 'CELLULAIRE', 'GSM'],
   telephone: ['TELEPHONE', 'TEL', 'FIXE'],
@@ -54,7 +59,7 @@ export class EntetesClientIntrouvablesError extends Error {
 export interface LigneImportClient {
   code: string;
   raison_sociale: string;
-  /** Positif : le client doit. Négatif : il a une avance à son crédit. */
+  /** Au signe de la base, déjà retourné : positif, le client doit ; négatif, il a une avance à son crédit. */
   solde_initial: number;
   date_effet_solde: string;
   mobile: string;
@@ -79,7 +84,7 @@ export function clientsDepuisGrille(grille: Cellule[][]): LigneImportClient[] {
   return parcourirTiers(grille, ENTETES_IMPORT_CLIENT, { nom: 'raison_sociale', code: 'code' }, entete).map((lire) => ({
     code: texteCellule(lire('code')),
     raison_sociale: texteCellule(lire('raison_sociale')),
-    solde_initial: nombreImport(lire('solde_initial')),
+    solde_initial: soldeOuvertureImport(lire, entete, { solde: 'solde_initial', du: 'montant_du' }),
     date_effet_solde: dateImport(lire('date_effet_solde')),
     mobile: texteCellule(lire('mobile')),
     telephone: texteCellule(lire('telephone')),

@@ -20,6 +20,8 @@ import BandeauSchema from '../components/layout/BandeauSchema';
 import SyncStatusBadge from '../components/layout/SyncStatusBadge';
 import { useAuth } from '../auth/useAuth';
 import { useCurrentUtilisateur } from '../auth/useCurrentUtilisateur';
+import { useFilialeCourante } from '../auth/useFilialeCourante';
+import { useLogoEnseigne } from '../features/parametres/hooks';
 import { usePermissions } from '../auth/usePermissions';
 import { MotDePasseModal } from '../features/parametres/modales';
 import { useConfirmation } from '../confirmation/useConfirmation';
@@ -152,6 +154,8 @@ export default function MainLayout() {
   const { utilisateur } = useCurrentUtilisateur();
   const { peut, role, isLoading: droitsEnCours, secours } = usePermissions();
   const [motDePasseRepousse, setMotDePasseRepousse] = useState(false);
+  const { filialeId } = useFilialeCourante();
+  const logo = useLogoEnseigne(filialeId);
 
   /**
    * Le menu ne montre que ce que le rôle ouvre. Tant que le rôle n'est pas
@@ -214,13 +218,27 @@ export default function MainLayout() {
           isSidebarOpen ? 'w-64' : 'w-20'
         }`}
       >
-        {/* Logo */}
+        {/*
+          Logo : celui chargé dans Paramètres → Entreprise & filiales, posé sur
+          une carte blanche — un logo est dessiné pour le papier, et une encre
+          sombre disparaîtrait sur le bleu de la barre. Faute de logo, le sigle.
+        */}
         <div className={`border-b border-primary-800 ${isSidebarOpen ? 'p-6' : 'p-4 flex justify-center'}`}>
           {isSidebarOpen ? (
             <div className="text-center">
-              <p className="text-3xl font-extrabold tracking-tight leading-none">QCF</p>
+              {logo ? (
+                <div className="mx-auto w-fit rounded-xl bg-white px-3 py-2 shadow-sm">
+                  <img src={logo} alt="Logo de l’entreprise" className="max-h-14 max-w-[176px] object-contain" data-testid="menu-logo" />
+                </div>
+              ) : (
+                <p className="text-3xl font-extrabold tracking-tight leading-none">QCF</p>
+              )}
               <h1 className="mt-2 text-base font-bold tracking-tight leading-tight">CISSÉ &amp; FRÈRES</h1>
               <p className="text-xs text-primary-300">Quincaillerie - SASU</p>
+            </div>
+          ) : logo ? (
+            <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-white p-1 shadow-sm">
+              <img src={logo} alt="Logo de l’entreprise" className="max-h-full max-w-full object-contain" data-testid="menu-logo" />
             </div>
           ) : (
             <p className="text-xl font-extrabold tracking-tight">QCF</p>

@@ -144,6 +144,56 @@ describe('ClientsRepository', () => {
       expect(banc.ligne<{ vente_id: string }>('SELECT vente_id FROM reglements_clients')?.vente_id).toBe('vente-1');
     });
 
+    describe('versement imputé sur des factures', () => {
+      // Le client doit 200 000 : deux factures à crédit, l'ouverture à zéro.
+      beforeEach(() => {
+        banc.semer('ventes', [
+          { id: 'v-ancienne', numero: 'F-ANC', client_id: CLIENT, filiale_id: FILIALE, statut: 'EN_ATTENTE', date_vente: '2026-10-01T09:00:00.000Z', total_ttc: 120000, reste_a_payer: 120000 },
+          { id: 'v-recente', numero: 'F-REC', client_id: CLIENT, filiale_id: FILIALE, statut: 'EN_ATTENTE', date_vente: '2026-11-01T09:00:00.000Z', total_ttc: 80000, reste_a_payer: 80000 },
+        ]);
+      });
+      const imputations = () => banc.lignes<{ vente_id: string; montant: number; client_id: string; filiale_id: string; reglement_id: string }>(
+        'SELECT * FROM imputations_reglements_clients ORDER BY montant DESC');
+
+      it('écrit une imputation par facture, rattachée au versement, sans toucher la part à crédit des ventes', async () => {
+        await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 150000 }), null, [
+          { vente_id: 'v-ancienne', montant: 120000 }, { vente_id: 'v-recente', montant: 30000 },
+        ]);
+
+        const reglementId = banc.ligne<{ id: string }>('SELECT id FROM reglements_clients')!.id;
+        expect(imputations()).toMatchObject([
+          { vente_id: 'v-ancienne', montant: 120000, client_id: CLIENT, filiale_id: FILIALE, reglement_id: reglementId },
+          { vente_id: 'v-recente', montant: 30000, reglement_id: reglementId },
+        ]);
+        expect(banc.lignes<{ reste_a_payer: number }>('SELECT reste_a_payer FROM ventes ORDER BY date_vente').map((v) => v.reste_a_payer)).toEqual([120000, 80000]);
+        expect(compte().solde_actuel).toBe(50000);
+      });
+
+      it('ignore les factures décochées (montant nul)', async () => {
+        await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 80000 }), null, [
+          { vente_id: 'v-ancienne', montant: 0 }, { vente_id: 'v-recente', montant: 80000 },
+        ]);
+        expect(imputations().map((i) => i.vente_id)).toEqual(['v-recente']);
+      });
+
+      it('refuse, sans rien écrire, une imputation au-delà du reste dû', async () => {
+        await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 50000 }), null, [{ vente_id: 'v-recente', montant: 50000 }]);
+
+        // F-REC ne doit plus que 30 000.
+        await expect(depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 40000 }), null, [{ vente_id: 'v-recente', montant: 40000 }]))
+          .rejects.toThrow(/F-REC ne doit plus que 30\s000 F/);
+        expect(banc.lignes('SELECT id FROM reglements_clients')).toHaveLength(1);
+        expect(imputations()).toHaveLength(1);
+        expect(compte().solde_actuel).toBe(150000);
+      });
+
+      it('refuse des imputations qui dépassent le versement', async () => {
+        await expect(depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 10000 }), null, [{ vente_id: 'v-ancienne', montant: 20000 }]))
+          .rejects.toThrow(/plus que le versement/);
+        expect(banc.lignes('SELECT id FROM reglements_clients')).toHaveLength(0);
+      });
+    });
+
     it('date le règlement du jour choisi, pas de celui de la saisie', async () => {
       await depot.enregistrerReglement(CTX, CLIENT, reglement({ date_reglement: '2026-12-01' }));
 

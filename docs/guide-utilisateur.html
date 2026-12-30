@@ -174,7 +174,7 @@
     Gestion commerciale multi-filiales
   </div>
   <div class="pied">
-    Version 1.4.0 — édition du 28 décembre 2026<br />
+    Version 1.5.0 — édition du 29 décembre 2026<br />
     Ce guide suit l'application écran par écran. Gardez-le à portée du poste.
   </div>
 </section>
@@ -183,7 +183,7 @@
 <h2><span class="num">—</span>Sommaire</h2>
 <div class="sommaire">
 <ol>
-  <li><div><span class="titre-chap">Installer et démarrer</span><br /><span class="desc">Installation sur Windows, première connexion, mot de passe.</span></div></li>
+  <li><div><span class="titre-chap">Installer et démarrer</span><br /><span class="desc">Installation sur Windows, mise à jour d'un poste, première connexion, mot de passe.</span></div></li>
   <li><div><span class="titre-chap">Comprendre l'application</span><br /><span class="desc">Le travail hors ligne, la synchronisation, le verrouillage du poste, les rares gestes qui demandent le réseau.</span></div></li>
   <li><div><span class="titre-chap">Se repérer</span><br /><span class="desc">Le menu, le périmètre, les boutons que l'on retrouve partout, et la lecture des longues listes.</span></div></li>
   <li><div><span class="titre-chap">Paramètres — établissements, rôles et comptes</span><br /><span class="desc">Ouvrir, modifier ou fermer un établissement, créer un rôle et un compte, régler la numérotation.</span></div></li>
@@ -204,9 +204,9 @@
 </div>
 
 <div class="alerte">
-  <span class="titre">Ce qui change dans cette édition</span>
-  <p>Ce guide a été repris le 28 décembre 2026. Voici ce qui a changé depuis l'édition du
-  23 novembre — et où c'est expliqué :</p>
+  <span class="titre">Nouveau en 1.5.0, depuis l'installeur 1.4.0</span>
+  <p>Ce guide accompagne l'installeur 1.5.0 du 29 décembre 2026. Voici ce qui a changé depuis la
+  1.4.0, l'installeur du 23 novembre — et où c'est expliqué :</p>
   <ul>
     <li>Le <strong>superadministrateur ouvre, modifie, ferme et rouvre les établissements</strong> — maison mère ou filiale — dans <span class="chemin-ui">Paramètres → Établissements</span> (§ 4.2 et 4.3).</li>
     <li>Il <strong>crée les comptes</strong> du personnel dans l'application, bouton <em>Nouveau compte</em> (§ 4.5). Un <strong>rôle</strong> peut désormais être <strong>propre à un établissement</strong> (§ 4.4).</li>
@@ -219,8 +219,14 @@
     <li>Une <strong>quantité ramenée à zéro garde la ligne</strong> au ticket : seule la corbeille retire un article (§ 5.1).</li>
     <li>Le <strong>dépôt de vente</strong> se change d'un clic sur son nom, en haut du point de vente, sans toucher à la caisse (§ 5.1). Les réglages du poste — caisse, dépôt, impression — ne se perdent plus d'un démarrage à l'autre.</li>
     <li>L'écran de vente <strong>n'affiche plus les articles</strong> : ils entrent par leur code ou à la douchette, ou se choisissent dans la <strong>fenêtre des articles</strong>, <span class="touche">F2</span> (§ 5.1).</li>
-    <li>Le <strong>logo</strong> s'imprime sur le <strong>ticket 80 mm</strong>, et ne manque plus sur une facture choisie après la vente, sortie par <span class="touche">F8</span> ou réimprimée (§ 5.6).</li>
-    <li>Les <strong>soldes des clients et des fournisseurs</strong> ne portent plus de signe : ils s'écrivent avec leur sens en toutes lettres — « 150 000 F dû », « 25 000 F avoir », « 425 000 F à payer ». La fiche fournisseur demande le <strong>sens du solde d'ouverture</strong>, comme la fiche client (§ 8 et 9).</li>
+    <li>Le <strong>logo</strong> s'imprime sur le <strong>ticket 80 mm</strong>, et ne manque plus sur une facture choisie après la vente, sortie par <span class="touche">F8</span> ou réimprimée (§ 5.6). Les <strong>factures et documents A4</strong> ressortent avec tout leur en-tête — logo, nom de la maison, numéro de pièce —, réédition depuis le menu <em>Ventes</em> comprise.</li>
+    <li>Le <strong>logo de l'entreprise</strong> s'affiche <strong>en tête de la barre de menu</strong>, à la place du sigle, dès qu'il est chargé dans <span class="chemin-ui">Paramètres → Entreprise &amp; filiales</span> (§ 4).</li>
+    <li>Les <strong>soldes des clients et des fournisseurs</strong> s'écrivent avec leur <strong>signe</strong> et leur <strong>sens en toutes lettres</strong>  : <strong>-</strong> ce qui reste dû, <strong>+</strong> une avance déjà versée — « -150 000 F dû » et « +25 000 F avoir » chez un client, « -425 000 F à payer » et « +50 000 F avoir » chez un fournisseur. Les <strong>fichiers d'import Excel</strong> suivent le même signe dans leur colonne « Solde » : un fichier préparé avant la 1.5.0 doit avoir ce signe retourné (§ 8.4 et 9.2). La fiche fournisseur demande le <strong>sens du solde d'ouverture</strong>, comme la fiche client (§ 8 et 9).</li>
+    <li>Au point de vente, <strong>un article sans stock suffisant ne se vend plus</strong>, quel que soit le rôle : en rupture, il n'entre pas au ticket ; au-delà du stock, sa ligne passe en rouge et bloque l'encaissement. La permission <em>Vendre malgré un stock insuffisant</em> disparaît (§ 5.7).</li>
+    <li>Au point de vente, le <strong>prix d'un article se modifie au ticket</strong>, par tout caissier, mais un prix modifié doit <strong>dépasser le prix d'achat</strong> : au prix d'achat ou en dessous, la ligne passe en rouge et bloque l'encaissement (§ 5.2).</li>
+    <li>À l'encaissement, <strong>« Crédit client » ne disparaît plus</strong> quand il est fermé : il reste grisé, et l'écran dit pourquoi — pas de client, ou un plafond de crédit à 0 — et où le fixer (§ 5.5).</li>
+    <li>Au point de vente, deux <strong>boutons en bas à gauche</strong> : <em>Ventes</em> ouvre le journal des ventes, <em>Règlement client</em> encaisse un versement sans quitter la caisse, ticket en cours gardé (§ 5.4).</li>
+    <li>Un <strong>versement client règle une ou plusieurs factures</strong> : on les coche dans la fenêtre de règlement, le montant se répartit de la plus ancienne à la plus récente, et le reçu les nomme (§ 8.2). Une facture payée par versement n'apparaît plus « à payer » dans la fiche client, ni dans la relance (§ 8.3).</li>
   </ul>
 </div>
 
@@ -246,11 +252,23 @@ connexion. Cette opération ne se fait qu'une fois par poste.</p>
 <div class="pasapas">
   <div class="etiquette">Pas à pas</div>
   <ol>
-    <li>Copiez le fichier <code>QuincaPro_1.4.0_x64-setup.exe</code> sur le PC (clé USB ou réseau interne). Le numéro dans le nom du fichier est celui de la version.</li>
+    <li>Copiez le fichier <code>QuincaPro_1.5.0_x64-setup.exe</code> sur le PC (clé USB ou réseau interne). Le numéro dans le nom du fichier est celui de la version.</li>
     <li>Double-cliquez dessus. Windows affiche <em>« Windows a protégé votre ordinateur »</em> : c'est normal, l'application n'est pas signée auprès de Microsoft. Cliquez <em>Informations complémentaires</em>, puis <em>Exécuter quand même</em>.</li>
     <li>Laissez l'installation se faire. Sur un Windows ancien, l'installeur télécharge au passage le composant WebView2 : une connexion Internet est nécessaire <strong>cette fois-là seulement</strong>.</li>
     <li>QuincaPro apparaît dans le menu Démarrer. Lancez-le.</li>
   </ol>
+</div>
+
+<div class="note">
+  <span class="titre">Mettre à jour un poste déjà installé</span>
+  <p>On passe le nouvel installeur sur le poste, de la même façon, par-dessus l'ancienne version.
+  S'il propose de désinstaller d'abord la version en place, acceptez : les données du poste restent
+  où elles sont, écritures pas encore envoyées comprises. Par prudence, faites-le quand le badge
+  affiche <em>Synchronisé</em> (voir 2.2).</p>
+  <p>Le serveur se met à jour <strong>avant</strong> les postes : c'est l'administrateur qui s'en
+  charge, et c'est à lui de dire quand installer. Mettez ensuite à jour <strong>tous</strong> les
+  postes — un poste resté sur l'ancienne version continue de travailler, mais avec ses anciens
+  écrans et ses anciennes règles. Le numéro de la version s'affiche en bas de la page de connexion.</p>
 </div>
 
 <div class="alerte">
@@ -472,7 +490,7 @@ droit de quoi, et qui se connecte où. Trois sections, dans l'ordre où l'on s'e
 <table>
   <caption>Les neuf sections de Paramètres</caption>
   <tr><th>Section</th><th>Ce qu'elle règle</th></tr>
-  <tr><td class="chemin">Entreprise &amp; filiales</td><td>L'identité imprimée sur chaque pièce : raison sociale, coordonnées, logos.</td></tr>
+  <tr><td class="chemin">Entreprise &amp; filiales</td><td>L'identité imprimée sur chaque pièce : raison sociale, coordonnées, logos. Le <em>logo principal</em> s'affiche aussi en tête de la barre de menu — à défaut, le logo d'en-tête ; un établissement sans logo montre celui de la maison mère.</td></tr>
   <tr><td class="chemin">Fiscalité &amp; TVA</td><td>Assujettissement, taux par défaut, saisie des prix, devise, mentions légales.</td></tr>
   <tr><td class="chemin">Documents &amp; impressions</td><td>Le format et l'allure de chaque pièce : facture, reçu, bon, journal.</td></tr>
   <tr><td class="chemin">Numérotation</td><td>Le préfixe de chaque nature de pièce, et le code du poste (voir 4.7).</td></tr>
@@ -673,7 +691,7 @@ clavier si on le souhaite.</p>
     <li>Ouvrez <span class="chemin-ui">Point de Vente</span>. La caisse et le dépôt de vente sont rappelés en haut ; un clic sur le nom du dépôt en change (voir la note ci-dessous).</li>
     <li>Passez la douchette sur le code-barres, ou tapez le code de l'article dans le champ <em>Code article</em>, en haut du ticket, puis <span class="touche">Entrée</span> : l'article va au ticket. Ce champ a la main dès qu'aucune fenêtre n'est ouverte.</li>
     <li>Pour chercher un article par son nom, appuyez sur <span class="touche">F2</span> ou cliquez <em>Articles</em> : la fenêtre des articles s'ouvre (voir la note ci-dessous). Un code qui désigne plusieurs articles l'ouvre de lui-même, la recherche déjà posée.</li>
-    <li>Ajustez les quantités dans le ticket — « 1,5 » pour un article vendu au poids. Pour retirer un article, cliquez sa <strong>corbeille</strong> : une quantité ramenée à zéro garde la ligne (voir la note ci-dessous).</li>
+    <li>Ajustez les quantités dans le ticket — « 1,5 » pour un article vendu au poids. Pour retirer un article, cliquez sa <strong>corbeille</strong> : une quantité ramenée à zéro garde la ligne (voir la note ci-dessous). Le <strong>prix</strong> d'un article se tape lui aussi, dans la colonne <em>Prix unit.</em>, sans descendre au prix d'achat (voir 5.2).</li>
     <li>Accordez une remise si besoin, et si votre rôle le permet (voir 5.2) : elle se saisit
       <strong>en francs</strong>, dans la case <em>Remise sur la vente</em>, et porte sur le ticket
       entier.</li>
@@ -690,7 +708,9 @@ clavier si on le souhaite.</p>
   <p>Elle montre les articles du <strong>dépôt de vente</strong>, avec leur stock et leur prix : tapez une
   partie du code ou du nom, ou choisissez une <strong>famille</strong>. Les flèches
   <span class="touche">↑</span> <span class="touche">↓</span> déplacent la surbrillance ;
-  <span class="touche">Entrée</span> ou un clic ajoute l'article au ticket.</p>
+  <span class="touche">Entrée</span> ou un clic ajoute l'article au ticket. Un article <strong>en
+  rupture</strong> reste dans la liste, grisé, mais ne va pas au ticket : le bas de la fenêtre dit
+  pourquoi (voir 5.7).</p>
   <p>La fenêtre <strong>reste ouverte</strong> pour l'article suivant : chaque ligne dit combien le ticket
   en porte déjà, et le bas de la fenêtre rappelle le dernier ajout et le total.
   <span class="touche">Échap</span> revient au ticket. Inutile de la fermer pour conclure :
@@ -713,7 +733,8 @@ clavier si on le souhaite.</p>
   <span class="titre">Vendre depuis un autre dépôt</span>
   <p>Le client demande ce qui est au magasin d'à côté : cliquez le <strong>nom du dépôt</strong>, en haut
   de l'écran, et choisissez-en un autre dans la petite fenêtre. La fenêtre des articles montre alors
-  le stock de ce dépôt, et le ticket en cours en sortira. La <strong>caisse ne change pas</strong> : l'argent
+  le stock de ce dépôt, et le ticket en cours en sortira : ses lignes se rejugent sur ce stock, et
+  celles que le dépôt n'a pas passent en rouge (voir 5.7). La <strong>caisse ne change pas</strong> : l'argent
   reste compté au même endroit. Le poste garde ce dépôt jusqu'à ce qu'on en choisisse un autre.</p>
   <p>Changer de caisse ou de format d'impression se fait toujours dans
   <span class="chemin-ui">Point de Vente → Réglages du poste</span>.</p>
@@ -721,12 +742,12 @@ clavier si on le souhaite.</p>
 
 <div class="note">
   <span class="titre">Les montants se tapent sans espaces</span>
-  <p>Remise, montant reçu : tapez les chiffres à la suite, l'application groupe les milliers pendant
+  <p>Remise, prix, montant reçu : tapez les chiffres à la suite, l'application groupe les milliers pendant
   la frappe. « 1250000 » s'affiche <strong>1 250 000</strong> — un zéro de trop se voit tout de
   suite, au lieu de se découvrir au comptage du soir.</p>
 </div>
 
-<h3>5.2 — La remise</h3>
+<h3>5.2 — La remise et le prix négocié</h3>
 <p>Elle se donne <strong>en francs</strong> et sur la <strong>vente entière</strong>, jamais article
 par article : c'est ainsi qu'elle se négocie au comptoir — « je te fais 5 000 » — et le caissier
 n'a rien à ventiler à la main. Le total tombe immédiatement du montant accordé, et la ligne
@@ -743,6 +764,34 @@ votre propre montant, qui tient alors.</p>
   geste de caissier.</p>
   <p>Le rôle livré <em>Caissier</em> n'a pas cette permission d'origine. Le superadministrateur la lui
   donne dans <span class="chemin-ui">Rôles &amp; permissions</span> si la maison le veut (voir 4.4).</p>
+</div>
+
+<p><strong>Le prix d'un article se négocie aussi, ligne par ligne.</strong> Cliquez son prix dans la
+colonne <em>Prix unit.</em> du ticket et tapez le nouveau : le total suit aussitôt, et la ligne
+rappelle en dessous le prix du catalogue — «&nbsp;Catalogue&nbsp;: 5&nbsp;900&nbsp;F&nbsp;». Tout caissier peut le faire, à
+la hausse comme à la baisse, mais <strong>jamais jusqu'au prix d'achat</strong> : un prix modifié doit
+le dépasser, ne serait-ce que d'un franc.</p>
+<ul>
+  <li>Un prix <strong>égal ou inférieur au prix d'achat</strong> est gardé tel quel, mais la ligne passe
+  <strong>en rouge</strong> et dit le prix d'achat à dépasser. <em>Encaisser</em> et <em>Espèces</em> se
+  grisent, et <span class="touche">F8</span> et <span class="touche">F11</span> disent pourquoi.
+  Remontez le prix, ou revenez à celui du catalogue.</li>
+  <li>Le <strong>prix du catalogue</strong> — prix de vente, ou prix VIP — passe toujours, même s'il est
+  lui-même sous le prix d'achat : c'est le gérant qui l'a fixé, dans la fiche article.</li>
+  <li>Le ticket se met toujours <strong>en brouillon</strong> (<span class="touche">F9</span>) : le prix
+  se rediscutera à la reprise.</li>
+  <li>Une <strong>proforma</strong> reprise au comptoir suit la même règle : un prix qu'elle porte sous
+  le prix d'achat bloque l'encaissement jusqu'à ce qu'on le remonte.</li>
+</ul>
+<p>L'application vérifie une dernière fois en enregistrant la vente, avec les prix d'achat du moment :
+un prix qui ne tient plus est refusé, et rien ne s'imprime.</p>
+<div class="note">
+  <span class="titre">Le prix ne demande pas le droit de remise</span>
+  <p>Modifier un prix ne demande aucune permission : un caissier sans le droit <em>Accorder une
+  remise</em> peut baisser un prix, jusqu'au prix d'achat exclu. La <strong>remise sur la vente</strong>,
+  elle, n'est pas bornée par le prix d'achat : elle reste réservée à qui en a le droit.</p>
+  <p>La ligne refusée affiche le prix d'achat : gardez l'écran hors de la vue du client. Un article
+  sans prix d'achat renseigné ne refuse que le prix nul — renseignez-le dans sa fiche (§ 6.2).</p>
 </div>
 
 <h3>5.3 — Mettre une vente de côté</h3>
@@ -781,18 +830,50 @@ sait à qui l'on prend le ticket. Repris ou jeté, il disparaît pour tout le mo
   poste réglé sur le ticket 80 mm : c'est fait pour la vente qui veut sa facture.</p>
   <p>La fenêtre <em>Vente enregistrée</em> reste ensuite à l'écran, avec ses boutons pour réimprimer ou
   sortir un autre papier. Si le client donne plus que le total, prenez <span class="touche">F11</span> :
-  F8 n'affiche pas de rendu de monnaie. Et si la vente est refusée — stock insuffisant, par exemple —,
-  rien ne s'imprime : la fenêtre de règlement s'ouvre, montant déjà posé, comme après
+  F8 n'affiche pas de rendu de monnaie. Et si la vente est refusée au dernier moment — une autre
+  caisse vient de vendre le dernier article, par exemple —, rien ne s'imprime : la fenêtre de règlement s'ouvre, montant déjà posé, comme après
   <span class="touche">F11</span>.</p>
 </div>
+
+<p><strong>En bas à gauche de l'écran</strong>, sous les lignes du ticket, deux boutons mènent à ce
+qu'on fait entre deux clients :</p>
+<ul>
+  <li><em>Ventes</em> ouvre le <strong>journal des ventes</strong> (<span class="chemin-ui">Ventes</span>) : retrouver un ticket, le réimprimer, valider la journée. Le ticket en cours est gardé — revenez au <span class="chemin-ui">Point de Vente</span>, il vous attend tel quel.</li>
+  <li><em>Règlement client</em> encaisse le <strong>versement d'un client en compte</strong> sans quitter la caisse. Choisissez le client — celui du ticket est proposé —, cliquez <em>Continuer</em> : c'est la fenêtre de règlement du § 8.2, factures à régler comprises, avec la <strong>caisse du poste</strong> déjà choisie. Le ticket en cours ne bouge pas, et le solde du client qu'il affiche est mis à jour.</li>
+</ul>
+<p>Chaque bouton n'apparaît qu'avec sa permission : <em>Consulter les ventes</em> pour le premier,
+<em>Encaisser un règlement client</em> pour le second. Le rôle livré <em>Caissier</em> a les deux.</p>
 
 <h3>5.5 — Les modes de règlement</h3>
 <table>
   <tr><th>Mode</th><th>Effet sur la caisse et le compte client</th></tr>
   <tr><td class="chemin">Espèces</td><td>Entre en caisse à la validation de journée (voir 6.1.4).</td></tr>
   <tr><td class="chemin">Mobile money</td><td>Comme les espèces ; le mode de paiement est distingué dans le journal.</td></tr>
-  <tr><td class="chemin">Crédit client</td><td>N'entre pas en caisse : la somme devient une <strong>créance</strong> sur le client. Un client doit donc être rattaché.</td></tr>
+  <tr><td class="chemin">Crédit client</td><td>N'entre pas en caisse : la somme devient une <strong>créance</strong> sur le client. Il faut donc un client rattaché, et que sa fiche porte un <strong>plafond de crédit</strong>.</td></tr>
 </table>
+<div class="note">
+  <span class="titre">Pourquoi « Crédit client » est grisé</span>
+  <p>Le bouton reste à sa place, grisé, et la phrase dessous dit pourquoi :</p>
+  <ul>
+    <li><em>« Crédit : rattachez d'abord un client au ticket. »</em> — la vente est au comptoir. Fermez
+    l'encaissement (<em>Retour</em>), choisissez le client dans le cadre <strong>Client</strong> du
+    ticket, puis encaissez de nouveau.</li>
+    <li><em>« Crédit fermé : le plafond de crédit de … est à 0 F. »</em> — un plafond à 0 interdit tout
+    crédit. Dans <span class="chemin-ui">Clients</span>, ouvrez sa fiche, <em>Modifier</em>, et
+    inscrivez dans <strong>Plafond de crédit</strong> la somme que la maison lui accorde. Revenez au
+    point de vente et choisissez-le de nouveau : le bouton s'ouvre.</li>
+  </ul>
+  <p>Un plafond <strong>atteint</strong> laisse le bouton ouvert : c'est la vente qui fait dépasser le
+  plafond qui est refusée, avec le chiffre, au moment de la valider.</p>
+</div>
+
+<div class="alerte">
+  <span class="titre">Un plafond donne aussi le prix VIP</span>
+  <p>Dès que son plafond de crédit dépasse 0, un client est servi au <strong>prix VIP</strong> des
+  articles qui en ont un (voir 6.2). Accorder du crédit à un client, c'est donc aussi lui ouvrir ces
+  prix : à décider ensemble, dans sa fiche.</p>
+</div>
+
 <div class="note">
   <span class="titre">Le chèque ne se prend plus au comptoir</span>
   <p>Ce qui ne se règle pas comptant part au <strong>compte du client</strong>, en <em>Crédit
@@ -849,10 +930,31 @@ part pas avec le client.</p>
   d'une facture valable.</p>
 </div>
 
-<h3>5.7 — Stock insuffisant</h3>
-<p>Si la quantité manque, l'application le dit. Selon votre rôle, soit la vente est bloquée, soit
-vous pouvez passer outre — le stock devient alors négatif et la régularisation est attendue. Ce
-droit (<em>Vendre malgré un stock insuffisant</em>) s'accorde rôle par rôle.</p>
+<h3>5.7 — Stock insuffisant : la vente ne passe pas</h3>
+<p>Le point de vente ne vend <strong>que ce que le dépôt de vente a en stock</strong>. La règle vaut
+pour tous les rôles, administrateurs compris : personne ne vend au-delà.</p>
+<ul>
+  <li>Un article <strong>en rupture</strong> n'entre pas au ticket, qu'il soit douchetté, tapé ou choisi
+  dans la fenêtre des articles : l'écran dit pourquoi. De même pour un article dont tout le stock est
+  déjà au ticket.</li>
+  <li>Chaque ligne du ticket rappelle ce qu'il reste au dépôt — « 12 en stock » —, et son
+  <strong>+</strong> se grise quand tout le stock est au ticket.</li>
+  <li>Une quantité <strong>tapée au-delà du stock</strong> est gardée telle quelle, mais la ligne passe
+  <strong>en rouge</strong>. <em>Encaisser</em> et <em>Espèces</em> se grisent, et le pied du ticket dit
+  ce qui manque, et dans quel dépôt. Baissez la quantité ou retirez l'article.</li>
+  <li><strong>Changer de dépôt</strong> rejuge le ticket sur le stock du dépôt choisi.</li>
+  <li>Le ticket se met toujours <strong>en brouillon</strong> (<span class="touche">F9</span>) : rien ne
+  sort du stock, et le client peut attendre l'arrivage.</li>
+</ul>
+<p>L'application vérifie une dernière fois en enregistrant la vente : si une autre caisse vient de
+vendre le dernier article, la vente est refusée et rien ne s'imprime.</p>
+<div class="note">
+  <span class="titre">La marchandise est en rayon, mais pas dans le stock</span>
+  <p>Enregistrez d'abord son <strong>entrée</strong> (§ 7.2), ou corrigez le stock par un
+  <strong>inventaire</strong> (§ 7.7), puis vendez. Il n'y a plus de « vendre quand même » ni de
+  permission <em>Vendre malgré un stock insuffisant</em> : la vente forcée laissait un stock négatif
+  que personne n'expliquait, l'entrée ou l'inventaire laisse une trace et un nom.</p>
+</div>
 
 <h3>5.8 — Le code du poste, et les deux numéros d'une pièce</h3>
 <p><span class="chemin-ui">Point de Vente → Réglages du poste</span> affiche le <strong>code du poste</strong>,
@@ -1252,12 +1354,13 @@ compte d'un fournisseur.</p>
 
 <div class="note">
   <span class="titre">Lire le solde d'un client</span>
-  <p>Le solde s'écrit sans signe, suivi de son sens. <strong>Dû</strong>, en rouge : le client doit
-  cette somme à la maison, c'est une créance. <strong>Avoir</strong>, en bleu : il a payé d'avance,
-  et cet acompte se consomme sur ses prochaines ventes. Un compte à <strong>0 F</strong> est soldé.</p>
-  <p>Le solde d'ouverture se saisit de la même façon sur la fiche : un <em>Montant</em>, puis son
-  <em>Sens</em> — <em>Montant dû (créance)</em> ou <em>Avance versée (avoir)</em>. Seul le fichier
-  d'import Excel garde un signe : le négatif y marque l'avance (§ 8.4).</p>
+  <p>Le solde s'écrit avec son signe, suivi de son sens. <strong>- … dû</strong>, en rouge : le
+  client doit cette somme à la maison, c'est une créance — « -150 000 F dû ». <strong>+ … avoir</strong>,
+  en bleu : il a payé d'avance, et cet acompte se consomme sur ses prochaines ventes —
+  « +25 000 F avoir ». Un compte à <strong>0 F</strong> est soldé : ni signe, ni mot.</p>
+  <p>Le solde d'ouverture se saisit sur la fiche en un <em>Montant</em>, toujours positif, puis son
+  <em>Sens</em> — <em>Montant dû (créance)</em> ou <em>Avance versée (avoir)</em> : c'est le sens qui
+  donne le signe. Le fichier d'import Excel suit le signe de l'écran dans sa colonne « Solde » (§ 8.4).</p>
 </div>
 
 <h3>8.1 — Mettre en sommeil ou supprimer une fiche</h3>
@@ -1284,14 +1387,57 @@ compte d'un fournisseur.</p>
 <div class="pasapas">
   <div class="etiquette">Pas à pas</div>
   <ol>
-    <li><span class="chemin-ui">Clients → Compte client</span>, puis choisissez le client.</li>
+    <li><span class="chemin-ui">Clients → Compte client</span>, puis choisissez le client. Depuis la caisse, le bouton <em>Règlement client</em>, en bas à gauche du point de vente, mène à la même fenêtre (§ 5.4).</li>
     <li>Cliquez <em>Règlement</em> ; le bouton n'apparaît qu'avec la permission <em>Encaisser un règlement client</em>. Saisissez le montant et le mode : espèces, chèque, virement ou mobile money.</li>
-    <li>Validez : la créance baisse, la caisse monte, et le <strong>reçu</strong> s'imprime avec le montant en toutes lettres.</li>
+    <li>Si le client paie des factures précises, <strong>cochez-les</strong> dans la liste <em>Factures réglées par ce versement</em> (voir ci-dessous). Sinon, ne cochez rien : le versement reste une avance sur le compte.</li>
+    <li>Choisissez la caisse et cliquez <em>Encaisser</em> : la créance baisse et la caisse monte. Le <strong>reçu</strong> s'imprime ensuite depuis <span class="chemin-ui">Clients → Historique des versements</span>, icône du reçu au bout de la ligne.</li>
   </ol>
+</div>
+
+<h4>8.2.1 — Régler une ou plusieurs factures</h4>
+<p>La fenêtre de règlement liste les factures du client qui restent dues, de la plus ancienne à
+la plus récente, chacune avec son <strong>reste dû</strong>. La liste n'apparaît pas quand aucune
+facture n'est due.</p>
+<ul>
+  <li><strong>Cochez</strong> les factures que le client règle : le montant du versement se répartit de lui-même, <strong>la plus ancienne d'abord</strong>, chacune jusqu'à son reste dû.</li>
+  <li>Le montant de chaque facture se <strong>corrige à la main</strong> dans la colonne <em>Imputé</em>. Changer le montant du versement ou cocher une autre facture refait la répartition, et efface ces corrections.</li>
+  <li><em>Verser exactement le reste des factures cochées</em> met dans le montant la somme de leurs restes dus.</li>
+  <li>Ce qui n'est imputé à aucune facture <strong>reste une avance</strong> : la ligne <em>Reste en avance</em> dit combien.</li>
+</ul>
+<table>
+  <caption>Exemple : un client doit deux factures et verse 60 000 F</caption>
+  <tr><th>Facture</th><th>Reste dû</th><th>Cochée</th><th>Imputé</th></tr>
+  <tr><td>F-0412 du 3 octobre</td><td>45 000 F</td><td>oui</td><td>45 000 F</td></tr>
+  <tr><td>F-0519 du 14 novembre</td><td>30 000 F</td><td>oui</td><td>15 000 F</td></tr>
+  <tr><td colspan="3">Reste en avance</td><td>0 F</td></tr>
+</table>
+<p>F-0412 est soldée. F-0519 ne doit plus que 15 000 F, et c'est ce montant que la fiche client et
+la relance afficheront.</p>
+<div class="note">
+  <span class="titre">Ce que l'écran refuse</span>
+  <p>Une facture ne reçoit <strong>pas plus que son reste dû</strong>, et l'ensemble des factures
+  <strong>pas plus que le versement</strong>. Dans les deux cas, un message rouge dit le chiffre à
+  respecter, et <em>Encaisser</em> reste grisé jusqu'à la correction. Si un collègue a réglé la même
+  facture entre-temps, l'enregistrement est refusé avec le reste à jour : rouvrez la fenêtre.</p>
+</div>
+<p>Le versement nomme ensuite ses factures partout : <em>Facture réglée : F-0412</em> ou
+<em>Factures réglées : F-0412, F-0519</em> dans le relevé du compte client et l'historique des
+versements. Le <strong>reçu</strong> les liste, avec la part de chacune et ce qui reste en
+avance.</p>
+<div class="note">
+  <span class="titre">Le reste dû d'une facture</span>
+  <p>C'est ce que la colonne <em>Reste à payer</em> de la fiche client, la relance et l'ancienneté
+  des créances du pilotage affichent : la part laissée à crédit le jour de la vente, moins ce que
+  des versements lui ont imputé. Un versement qui ne désigne <strong>aucune</strong> facture
+  — une avance, ou un versement saisi avant la version 1.5.0 — paie les factures <strong>les plus
+  anciennes d'abord</strong>. Le total des restes dus ne dépasse donc jamais le solde du compte, et
+  un client en avoir ne doit aucune facture.</p>
 </div>
 
 <h3>8.3 — Relancer</h3>
 <p><span class="chemin-ui">Clients → Relance clients</span> classe les impayés par ancienneté.
+Chaque facture y figure avec son <strong>reste dû</strong> (§ 8.2) : une facture réglée par un
+versement n'est plus relancée.
 <em>Envoyer par e-mail</em> ouvre votre logiciel de messagerie avec l'objet et le corps déjà écrits.
 Si aucun logiciel de messagerie n'est configuré sur le poste, le bouton <em>Copier</em> met le texte
 dans le presse-papiers.</p>
@@ -1305,7 +1451,7 @@ un CSV, <strong>soldes d'ouverture compris</strong>.</p>
   <div class="etiquette">Pas à pas</div>
   <ol>
     <li>Ouvrez <em>Importer des clients</em>. Les consignes s'affichent <strong>avant</strong> le choix du fichier : lisez-les, elles tiennent en un écran.</li>
-    <li><em>Télécharger le modèle</em> donne un classeur déjà rempli de deux exemples — dont un solde négatif. Le plus sûr est de coller vos données dedans.</li>
+    <li><em>Télécharger le modèle</em> donne un classeur déjà rempli de deux exemples — un solde dû (-150000) et une avance (25000). Le plus sûr est de coller vos données dedans.</li>
     <li>Choisissez le fichier. L'application annonce le nombre de fiches créées, et liste <strong>une à une</strong> les lignes écartées avec leur raison.</li>
   </ol>
 </div>
@@ -1314,13 +1460,15 @@ un CSV, <strong>soldes d'ouverture compris</strong>.</p>
   <tr><th>Colonne</th><th>Autres noms acceptés</th><th>Si elle manque</th></tr>
   <tr><td><strong>Nom</strong></td><td>Raison sociale, Client, Désignation</td><td>le fichier est refusé</td></tr>
   <tr><td>Code</td><td>Code client, Référence, N° compte</td><td>un code <code>CLI-</code> est attribué</td></tr>
-  <tr><td>Solde initial</td><td>Solde, Créance, Ancien solde, Dû</td><td>zéro</td></tr>
+  <tr><td>Solde initial</td><td>Solde, Solde d'ouverture, Ancien solde</td><td>zéro</td></tr>
+  <tr><td>Créance</td><td>Dû, Reste à payer</td><td>zéro</td></tr>
   <tr><td>Date solde</td><td>Date d'effet, Arrêté au</td><td>vide</td></tr>
   <tr><td>Mobile, Téléphone, Adresse, Ville, Contact, Email, RC, CC, Plafond, Groupe</td><td>—</td><td>vide</td></tr>
 </table>
 <ul>
   <li>Une <strong>ligne d'entêtes</strong>, puis un client par ligne. Les titres au-dessus et les totaux en dessous sont écartés d'eux-mêmes ; sans ligne d'entêtes, l'import est <strong>refusé</strong> plutôt que décalé.</li>
-  <li>Le <strong>solde</strong> est <strong>positif</strong> quand le client doit, <strong>négatif</strong> quand il a versé une avance. « 150 000 », « 150000 F » et « 150.000 » sont lus pareil — des nombres, pas des formules.</li>
+  <li>Dans la colonne <strong>« Solde initial »</strong>, le signe est celui de l'écran : <strong>négatif</strong> quand le client doit (-150000), <strong>positif</strong> quand il a versé une avance (25000). « -150 000 », « -150000 F » et « -150.000 » sont lus pareil — des nombres, pas des formules.</li>
+  <li>Une colonne <strong>« Créance »</strong> ou <strong>« Dû »</strong> dit déjà, par son nom, ce que le client doit : le montant s'y écrit <strong>sans signe</strong> (150000), comme sur un relevé tenu à la main ; une avance, en négatif. Si le fichier porte les deux colonnes, seule « Solde initial » est lue.</li>
   <li>La <strong>date d'arrêté</strong> se donne en jj/mm/aaaa ou en vraie date Excel. Ce qui n'est pas lisible reste <strong>vide</strong> plutôt que deviné : une date fausse déplacerait une créance d'un exercice à l'autre.</li>
   <li>L'import ne crée <strong>ni facture ni règlement</strong> : le solde repris est un point de départ, pas une pièce.</li>
 </ul>
@@ -1349,9 +1497,11 @@ un CSV, <strong>soldes d'ouverture compris</strong>.</p>
 
 <div class="note">
   <span class="titre">Lire le solde d'un fournisseur</span>
-  <p>Comme chez les clients, le solde s'écrit sans signe, suivi de son sens. <strong>À payer</strong>,
-  en rouge : la maison doit cette somme au fournisseur. <strong>Avoir</strong>, en bleu : une avance
-  déjà versée chez lui, en notre faveur. Sur la fiche, le solde d'ouverture se saisit en
+  <p>Comme chez les clients, le solde s'écrit avec son signe, suivi de son sens.
+  <strong>- … à payer</strong>, en rouge : la maison doit cette somme au fournisseur —
+  « -425 000 F à payer ». <strong>+ … avoir</strong>, en bleu : une avance déjà versée chez lui, en
+  notre faveur — « +50 000 F avoir ». La règle est celle des clients : <strong>-</strong> ce qui
+  reste dû, <strong>+</strong> une avance. Sur la fiche, le solde d'ouverture se saisit en
   <em>Montant</em> et <em>Sens</em> — <em>Montant dû (à payer)</em> ou <em>Avance versée (avoir)</em>.</p>
 </div>
 
@@ -1392,15 +1542,17 @@ exactement comme l'import des clients — consignes avant le choix du fichier, m
 téléchargeable, aucune fiche existante écrasée, tout en une seule fois. Reportez-vous au § 8.4
 pour le détail.</p>
 <div class="alerte">
-  <span class="titre">Dans le fichier, le signe se lit à l'envers de celui des clients</span>
-  <p>C'est le piège de cet import. Un solde d'ouverture <strong>positif</strong> est ce que
-  <strong>la maison doit</strong> au fournisseur ; un solde <strong>négatif</strong> est une avance
-  déjà versée chez lui. Chez les clients, le positif est ce qu'ils nous doivent — le signe ne veut
-  pas dire la même chose des deux côtés du grand livre. Une fois la fiche reprise, la question ne
-  se pose plus : l'écran écrit « à payer » ou « avoir ».</p>
+  <span class="titre">Le signe dépend du nom de la colonne</span>
+  <p>Dans une colonne <strong>« Solde initial »</strong> (ou « Solde »), le signe est celui de
+  l'écran, comme chez les clients : <strong>négatif</strong>, ce que <strong>la maison doit</strong>
+  au fournisseur (-425000) ; <strong>positif</strong>, une avance déjà versée chez lui (50000).</p>
+  <p>Une colonne <strong>« Dette »</strong> ou <strong>« À payer »</strong> dit déjà ce qui est dû :
+  ce que la maison doit s'y écrit <strong>sans signe</strong> (425000), une avance en négatif. C'est
+  la forme d'une balance fournisseurs sortie d'un autre logiciel : elle se reprend telle quelle. Si
+  le fichier porte les deux colonnes, seule « Solde initial » est lue.</p>
 </div>
 <p>Les entêtes du compte fournisseur sont reconnus en plus de ceux des clients
-(« Dette », « À payer »), ainsi que l'<strong>interlocuteur</strong>, la <strong>banque</strong> et
+(« Dette », « À payer », voir l'encadré ci-dessus), ainsi que l'<strong>interlocuteur</strong>, la <strong>banque</strong> et
 le <strong>compte bancaire</strong>.</p>
 
 <!-- ============ 10. TRÉSORERIE ============ -->
@@ -1942,7 +2094,7 @@ compris. Windows demande où enregistrer le fichier — ce n'est pas un téléch
   </tr>
   <tr>
     <td><strong>Le stock est négatif</strong></td>
-    <td>Une vente est passée malgré un stock insuffisant. Régularisez par un inventaire ou une entrée.</td>
+    <td>Une vente ne passe plus au-delà du stock (§ 5.7). Ce stock négatif date d'une vente forcée d'avant, ou de deux caisses <strong>hors ligne</strong> qui ont vendu le même dernier article chacune de son côté. Régularisez par un inventaire ou une entrée.</td>
   </tr>
   <tr>
     <td><strong>La caisse ne monte pas après un encaissement</strong></td>
@@ -1975,6 +2127,14 @@ compris. Windows demande où enregistrer le fichier — ce n'est pas un téléch
   <tr>
     <td><strong>La remise ne se saisit pas au comptoir</strong></td>
     <td>Votre rôle n'a pas la permission <em>Accorder une remise</em>. La remise négociée du client s'applique quand même — voir 5.2.</td>
+  </tr>
+  <tr>
+    <td><strong>« Crédit client » est grisé à l'encaissement</strong></td>
+    <td>Le ticket n'a pas de client, ou la fiche du client a un plafond de crédit à 0. La phrase sous les boutons dit lequel des deux — voir 5.5.</td>
+  </tr>
+  <tr>
+    <td><strong>Le prix tapé met la ligne en rouge</strong></td>
+    <td>Il ne dépasse pas le prix d'achat de l'article. Remontez-le, ou revenez au prix du catalogue — voir 5.2. Si c'est le prix d'achat qui est faux, corrigez-le dans la fiche article (§ 6.2).</td>
   </tr>
   <tr>
     <td><strong>Le client veut payer par chèque</strong></td>
@@ -2015,7 +2175,7 @@ compris. Windows demande où enregistrer le fichier — ce n'est pas un téléch
 <table>
   <tr><th>Module</th><th>Permissions</th></tr>
   <tr><td class="chemin">Pilotage</td><td>Consulter la consolidation et les rapports</td></tr>
-  <tr><td class="chemin">Ventes et caisse</td><td>Encaisser au point de vente · Consulter les ventes · Valider une vente en attente · Annuler une vente validée · Accorder une remise · Vendre malgré un stock insuffisant</td></tr>
+  <tr><td class="chemin">Ventes et caisse</td><td>Encaisser au point de vente · Consulter les ventes · Valider une vente en attente · Annuler une vente validée · Accorder une remise</td></tr>
   <tr><td class="chemin">Catalogue</td><td>Consulter le catalogue · Créer et modifier les articles · Modifier les prix de vente</td></tr>
   <tr><td class="chemin">Stock</td><td>Consulter les stocks · Enregistrer une entrée · Enregistrer une sortie · Saisir un inventaire · Transférer entre dépôts · Transférer entre filiales · Enregistrer une production · Gérer les dépôts</td></tr>
   <tr><td class="chemin">Clients</td><td>Consulter · Créer et modifier · Encaisser un règlement · Établir une facture proforma</td></tr>
@@ -2057,11 +2217,10 @@ le serveur.</p>
 
 <div class="note" style="margin-top:8mm">
   <span class="titre">Ce guide</span>
-  <p>Cette édition du 28 décembre 2026 décrit la version <strong>1.4.0</strong> — le numéro qui
-  s'affiche sur la page de connexion — avec les changements listés en tête du guide. Un poste
-  installé avec l'installeur du 23 novembre n'a pas encore ces changements : ils arrivent avec
-  l'installeur suivant. Un poste resté en 0.4.0 n'a pas non plus les écrans de la 1.4.0 : faites-le
-  mettre à jour.</p>
+  <p>Cette édition du 29 décembre 2026 décrit la version <strong>1.5.0</strong> — le numéro qui
+  s'affiche sur la page de connexion. Un poste resté en 1.4.0 (installeur du 23 novembre) n'a pas
+  les changements listés en tête du guide, un poste resté en 0.4.0 pas davantage les écrans de la
+  1.4.0 : faites-les mettre à jour avec l'installeur 1.5.0 (voir 1.1).</p>
   <p>Les écrans évoluent : en cas de différence entre ce guide et l'application, c'est
   l'application qui a raison — signalez l'écart pour que le guide soit repris.</p>
 </div>

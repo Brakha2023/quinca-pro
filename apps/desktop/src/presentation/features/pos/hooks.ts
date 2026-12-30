@@ -2,12 +2,17 @@ import { useEffect, useMemo } from 'react';
 import { usePowerSync, useQuery, useStatus } from '@powersync/react';
 import type { ArticleRow, CaisseRow, DepotRow, VenteBrouillonRow } from '@quinca/shared-types';
 import { articleFromRow, type Article } from '../../../core/articles';
-import { brouillonFromRow, type Brouillon } from '../../../core/ventes';
+import {
+  brouillonFromRow, peutAjouter, prixArticles, refusAjout,
+  type Brouillon, type LignePrixArticle, type PrixArticles, type StocksDisponibles,
+} from '../../../core/ventes';
 import { BROUILLONS_QUERY, BrouillonsRepository } from '../../../infrastructure/powersync/repositories/BrouillonsRepository';
-import { catalogueQuery } from '../../../infrastructure/powersync/repositories/ArticlesRepository';
+import { catalogueQuery, PRIX_ARTICLES_QUERY } from '../../../infrastructure/powersync/repositories/ArticlesRepository';
 import { CAISSES_ACTIVES_QUERY } from '../../../infrastructure/powersync/repositories/ClientsRepository';
 import { DEPOTS_ACTIFS_QUERY } from '../../../infrastructure/powersync/repositories/DepotsRepository';
+import { DISPONIBLES_DEPOT_QUERY } from '../../../infrastructure/powersync/repositories/StockRepository';
 import { useRepository } from '../../hooks/useRepository';
+import { usePOSStore } from '../../stores/pos.store';
 import { usePosteStore } from '../../stores/poste.store';
 
 export interface ArticleCatalogue extends Article {
@@ -58,6 +63,57 @@ export function useRechercheArticle(filialeId: string | null, depotId: string | 
         (await lire(recherche, familleId))[0] ?? null,
     };
   }, [db, filialeId, depotId]);
+}
+
+/**
+ * Le disponible de chaque article au dépôt de vente, suivi en direct : il juge
+ * le ticket (voir `core/ventes/stockTicket`). Une vente faite à une autre
+ * caisse, une entrée, un changement de dépôt : le verdict suit.
+ *
+ * Tout le dépôt est lu, et non les seuls articles du ticket : la requête ne
+ * change pas à chaque article ajouté, et la ligne qui arrive est jugée
+ * aussitôt, sans passer un instant pour « en rupture » le temps d'une
+ * relecture. `null` tant que la première lecture n'est pas revenue : le
+ * ticket ne juge rien d'ici là, et la base juge seule à l'encaissement.
+ */
+export function useStocksDepot(depotId: string | null): StocksDisponibles | null {
+  const { data, isLoading } = useQuery<{ article_id: string; quantite_disponible: number | null }>(DISPONIBLES_DEPOT_QUERY, [depotId ?? '']);
+  return useMemo(
+    () => (isLoading ? null : new Map(data.map((r) => [r.article_id, r.quantite_disponible ?? 0]))),
+    [data, isLoading],
+  );
+}
+
+/**
+ * Les prix de chaque article de la filiale, suivis en direct : ils jugent le
+ * prix tapé au comptoir (voir `core/ventes/prixTicket`). Un prix d'achat
+ * corrigé dans les articles change le verdict aussitôt.
+ *
+ * `null` tant que la première lecture n'est pas revenue, comme le stock : le
+ * ticket ne juge rien d'ici là, et la base juge seule à l'encaissement.
+ */
+export function usePrixArticles(filialeId: string | null): PrixArticles | null {
+  const { data, isLoading } = useQuery<LignePrixArticle>(PRIX_ARTICLES_QUERY, [filialeId ?? '']);
+  return useMemo(() => (isLoading ? null : prixArticles(data)), [data, isLoading]);
+}
+
+/**
+ * Met un article au ticket, s'il reste de quoi le vendre. Rend `null` quand
+ * l'article est ajouté, sinon la raison du refus, à montrer au caissier.
+ *
+ * Le stock est celui que la recherche vient de lire, et le ticket celui du
+ * magasin à cet instant, pas celui du dernier rendu : la douchette enchaîne
+ * deux codes plus vite qu'un rendu.
+ */
+export function useAjoutAuTicket(depot: string, prixVip: boolean) {
+  const ajouterArticle = usePOSStore((s) => s.ajouterArticle);
+  return (article: ArticleCatalogue): string | null => {
+    if (!peutAjouter(usePOSStore.getState().lignes, article.id, article.stock_disponible)) {
+      return refusAjout(article.designation, article.stock_disponible, depot);
+    }
+    ajouterArticle(article, 1, prixVip);
+    return null;
+  };
 }
 
 /**

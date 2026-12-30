@@ -9,15 +9,18 @@ import { exporterExcel } from '../../../infrastructure/desktop/exporterExcel';
 import Bouton from '../../components/ui/Bouton';
 import Modal from '../../components/ui/Modal';
 import { useRepository } from '../../hooks/useRepository';
-import { formaterFcfa } from '../../hooks/useFormatage';
+import { formaterSolde } from '../../hooks/useFormatage';
 import { useNotifier } from '../../notifications/useNotifier';
 
-/** Le modèle proposé au téléchargement : les entêtes, et deux fournisseurs pour l'exemple. */
+/**
+ * Le modèle proposé au téléchargement : les entêtes, et deux fournisseurs pour
+ * l'exemple. « Solde initial » s'y écrit comme à l'écran : `-` la maison doit.
+ */
 const MODELE = [
   {
     'Code': 'FOU-001',
     'Nom': 'SOCIMAT CI',
-    'Solde initial': 425000,
+    'Solde initial': -425000,
     'Date solde': '2026-12-31',
     'Mobile': '07 00 00 00 00',
     'Téléphone': '',
@@ -33,7 +36,7 @@ const MODELE = [
   {
     'Code': '',
     'Nom': 'QUINCAILLERIE DU PONT',
-    'Solde initial': -50000,
+    'Solde initial': 50000,
     'Date solde': '2026-12-31',
     'Mobile': '',
     'Téléphone': '',
@@ -58,8 +61,8 @@ function lireFichierExcel(data: ArrayBuffer) {
 
 /**
  * Reprise du répertoire fournisseurs depuis un classeur, soldes d'ouverture
- * compris. Même écran que pour les clients, à un mot près qui change tout :
- * ici, un solde positif est ce que **la maison doit**.
+ * compris. Même écran et même signe que pour les clients : `-` ce qui reste
+ * dû — ici, ce que **la maison doit** —, `+` une avance déjà versée.
  *
  * Les consignes sont **lues avant** de choisir le fichier, et non affichées
  * après coup dans un message d'erreur : c'est la seule façon qu'elles servent.
@@ -89,7 +92,7 @@ export default function ImportFournisseursModal({ filialeId, onClose }: { filial
       const lignes = lireFichierExcel(await fichier.arrayBuffer());
       const { importes, ignores: rejets, soldeRepris } = await repository.importMany(filialeId, lignes);
       notifier('succes', importes > 0
-        ? `${importes} fournisseur(s) repris, ${formaterFcfa(soldeRepris)} de dette d'ouverture.`
+        ? `${importes} fournisseur(s) repris, solde d'ouverture ${formaterSolde(soldeRepris, 'fournisseur')}.`
         : 'Aucun fournisseur repris : tout le fichier a été écarté.');
       if (rejets.length > 0) setIgnores(rejets);
       else if (importes > 0) onClose();
@@ -136,7 +139,8 @@ export default function ImportFournisseursModal({ filialeId, onClose }: { filial
             <tbody className="divide-y divide-neutral-100">
               <tr><td className="px-2 py-1"><strong>Nom</strong></td><td className="px-2 py-1">Raison sociale, Fournisseur, Désignation</td><td className="px-2 py-1 text-red-600">le fichier est refusé</td></tr>
               <tr><td className="px-2 py-1">Code</td><td className="px-2 py-1">Code fournisseur, Référence, N° compte</td><td className="px-2 py-1">un code est attribué</td></tr>
-              <tr><td className="px-2 py-1">Solde initial</td><td className="px-2 py-1">Solde, Dette, À payer, Ancien solde</td><td className="px-2 py-1">zéro</td></tr>
+              <tr><td className="px-2 py-1">Solde initial</td><td className="px-2 py-1">Solde, Solde d’ouverture, Ancien solde</td><td className="px-2 py-1">zéro</td></tr>
+              <tr><td className="px-2 py-1">Dette</td><td className="px-2 py-1">À payer, Dû, Reste à payer</td><td className="px-2 py-1">zéro</td></tr>
               <tr><td className="px-2 py-1">Date solde</td><td className="px-2 py-1">Date d’effet, Arrêté au</td><td className="px-2 py-1">vide</td></tr>
               <tr><td className="px-2 py-1">Mobile, Téléphone, Adresse, Email, Interlocuteur, RC, CC, Famille, Banque, Compte bancaire</td><td className="px-2 py-1">—</td><td className="px-2 py-1">vide</td></tr>
             </tbody>
@@ -146,10 +150,16 @@ export default function ImportFournisseursModal({ filialeId, onClose }: { filial
         <section>
           <h3 className="font-semibold text-neutral-900">Le solde d’ouverture</h3>
           <ul className="mt-1 list-disc pl-5 space-y-1">
-            {/* Le sens est l'inverse de celui des clients : c'est le piège de
-                cet écran, et il se dit en premier. */}
-            <li><strong>Positif</strong> : ce que <strong>la maison doit</strong> au fournisseur (425000).</li>
-            <li><strong>Négatif</strong> : une avance déjà versée, à votre crédit chez lui (−50000).</li>
+            <li>
+              Dans une colonne <strong>« Solde initial »</strong>, le signe est celui de l’écran, comme chez les clients.
+              <strong> Négatif</strong> : ce que <strong>la maison doit</strong> au fournisseur (-425000).
+              <strong> Positif</strong> : une avance déjà versée, à votre crédit chez lui (50000).
+            </li>
+            <li>
+              Une colonne <strong>« Dette »</strong> ou <strong>« À payer »</strong> dit déjà ce qui est dû : ce que la
+              maison doit s’y écrit sans signe (425000), une avance en négatif. Si le fichier porte les deux colonnes,
+              seule « Solde initial » est lue.
+            </li>
             <li>Écrivez des nombres, pas des formules. « 425 000 », « 425000 F » et « 425.000 » sont lus pareil.</li>
             <li>
               La <strong>date du solde</strong> dit à quel jour le montant est arrêté : jj/mm/aaaa ou une vraie date Excel.

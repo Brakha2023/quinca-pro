@@ -108,6 +108,10 @@ streams:
       # un brouillon vit quelques heures, et la table reste courte.
       - SELECT * FROM ventes_brouillons WHERE filiale_id IN mes_filiales
       - SELECT * FROM reglements_clients WHERE filiale_id IN mes_filiales AND dans_fenetre = true
+      # Ce qu'un versement règle, facture par facture (migration
+      # `imputations_reglements_clients`) : sans ces lignes, une facture payée
+      # par versement paraîtrait encore due sur le poste.
+      - SELECT * FROM imputations_reglements_clients WHERE filiale_id IN mes_filiales AND dans_fenetre = true
       - SELECT * FROM proformas WHERE filiale_id IN mes_filiales AND dans_fenetre = true
       - SELECT * FROM lignes_proforma WHERE filiale_id IN mes_filiales AND dans_fenetre = true
       - SELECT * FROM livraisons WHERE filiale_id IN mes_filiales AND dans_fenetre = true

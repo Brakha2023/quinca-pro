@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircleIcon, PrinterIcon } from '@heroicons/react/24/outline';
-import { MODES_PAIEMENT, type ModePaiementPropose } from '@quinca/shared-types';
+import type { ModePaiementPropose } from '@quinca/shared-types';
 import Bouton from '../../components/ui/Bouton';
+import { ModesPaiement } from './ModesPaiement';
 import { disponibiliteCredit } from '../../../core/clients';
 import { StockInsuffisantError } from '../../../core/stock';
 import {
@@ -10,6 +11,7 @@ import {
   VenteInvalideError,
   avoirClient,
   calculerTotaux,
+  formaterQuantite,
   preparerVente,
   sortieFactures,
   sortieParDefaut,
@@ -29,7 +31,6 @@ import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
 import { useFilialeCourante } from '../../auth/useFilialeCourante';
 import { useRepository } from '../../hooks/useRepository';
 import { formaterDate, formaterFcfa } from '../../hooks/useFormatage';
-import { useConfirmation } from '../../confirmation/useConfirmation';
 import { useNotifier } from '../../notifications/useNotifier';
 import { usePOSStore } from '../../stores/pos.store';
 import LiasseVente from './LiasseVente';
@@ -42,7 +43,6 @@ interface Props {
   /** Sortie papier par défaut du poste : bouton principal après la vente. */
   format: FormatImpression;
   livraison: LivraisonDemande | null;
-  peutForcerStock: boolean;
   /**
    * Encaissement d'un geste (F8) : la vente part aussitôt, en espèces au
    * compte juste, et les factures s'impriment dès qu'elle est enregistrée. Un
@@ -56,10 +56,9 @@ interface Props {
 const COUPURES = [500, 1000, 2000, 5000, 10000];
 
 /** Paiement puis confirmation : la vente est enregistrée en une transaction locale, le ticket peut être imprimé. */
-export default function PaiementModal({ ctx, depot, format, livraison, peutForcerStock, direct = false, onClose, onTerminee }: Props) {
+export default function PaiementModal({ ctx, depot, format, livraison, direct = false, onClose, onTerminee }: Props) {
   const repository = useRepository(VentesRepository);
   const notifier = useNotifier();
-  const confirmer = useConfirmation();
   const { utilisateur } = useCurrentUtilisateur();
   const { filiale } = useFilialeCourante();
   const { lignes, client, remise, proforma, viderPanier } = usePOSStore();
@@ -86,8 +85,6 @@ export default function PaiementModal({ ctx, depot, format, livraison, peutForce
     void imprimerQuandPret();
   };
 
-  const modesDisponibles = MODES_PAIEMENT.filter((m) => m !== 'CREDIT' || (client && client.plafond_credit > 0));
-
   const apercu = useMemo(() => {
     try {
       return { ok: true as const, v: preparerVente({ lignes, remise, client, paiement: { mode_paiement: mode, montant_percu: montantPercu }, livraison, notes: '' }, { caisse: ctx.caisseCode, code: codePoste() }) };
@@ -96,11 +93,19 @@ export default function PaiementModal({ ctx, depot, format, livraison, peutForce
     }
   }, [lignes, remise, client, mode, montantPercu, livraison, ctx.caisseCode]);
 
-  const encaisser = async (forcerStock = false) => {
+  /*
+   * Le ticket a déjà jugé le stock avant d'ouvrir cette fenêtre (voir
+   * `TicketPanel`). La base le rejuge ici, au moment de sortir la
+   * marchandise : une autre caisse a pu vendre le dernier entre-temps. Le
+   * refus est alors sans appel, pour tous les rôles — il n'y a plus de
+   * « vendre quand même ». Les prix modifiés sont rejugés de même contre le
+   * prix d'achat (`PrixSousAchatError`, dont le message dit tout).
+   */
+  const encaisser = async () => {
     setEnCours(true);
     try {
       const { preparee, numeroLivraison, numeroCourt, numeroCourtLivraison } = await repository.enregistrer(
-        { ...ctx, autoriserStockNegatif: forcerStock, proformaId: proforma?.id ?? null },
+        { ...ctx, proformaId: proforma?.id ?? null },
         { lignes, remise, client, paiement: { mode_paiement: mode, montant_percu: montantPercu }, livraison, notes: '' },
       );
       setTerminee({ preparee, lignes, client, avoir: avoirClient(client), date: new Date(), numeroLivraison, numeroCourt, numeroCourtLivraison });
@@ -109,12 +114,7 @@ export default function PaiementModal({ ctx, depot, format, livraison, peutForce
     } catch (error) {
       if (error instanceof StockInsuffisantError) {
         const article = lignes.find((l) => l.article_id === error.articleId);
-        const msg = `Stock insuffisant pour ${article?.designation ?? 'un article'} : ${error.disponible} disponible(s), ${error.demande} demandé(s).`;
-        if (peutForcerStock && !forcerStock) {
-          const forcer = await confirmer({ titre: 'Stock insuffisant', message: `${msg}\n\nVendre quand même ? Le stock passera en négatif.`, libelleConfirmer: 'Vendre quand même', danger: true });
-          if (forcer) { setEnCours(false); return encaisser(true); }
-        }
-        notifier('erreur', msg);
+        notifier('erreur', `Stock insuffisant pour ${article?.designation ?? 'un article'} : ${formaterQuantite(error.disponible)} disponible(s), ${formaterQuantite(error.demande)} demandé(s). La vente n'est pas enregistrée.`);
       } else if (error instanceof VenteInvalideError) {
         notifier('erreur', error.message);
       } else {
@@ -248,18 +248,12 @@ export default function PaiementModal({ ctx, depot, format, livraison, peutForce
       <div className="space-y-5">
         <p className="text-center text-3xl font-bold font-mono text-primary-700">{formaterFcfa(totaux.total_ttc)}</p>
 
-        <div className="grid grid-cols-2 gap-2">
-          {modesDisponibles.map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => { setMode(m); if (m !== 'ESPECES') setMontantPercu(totaux.total_ttc); }}
-              className={`py-3 px-4 rounded-lg font-medium text-sm border-2 transition-colors ${mode === m ? 'border-primary-500 bg-primary-50 text-primary-700' : 'border-neutral-200 hover:border-primary-300 text-neutral-700'}`}
-            >
-              {LIBELLES_MODE_PAIEMENT[m]}
-            </button>
-          ))}
-        </div>
+        <ModesPaiement
+          mode={mode}
+          client={client}
+          onChoisir={(m) => { setMode(m); if (m !== 'ESPECES') setMontantPercu(totaux.total_ttc); }}
+          className="grid grid-cols-3 gap-2"
+        />
 
         {mode !== 'CREDIT' && (
           <div>

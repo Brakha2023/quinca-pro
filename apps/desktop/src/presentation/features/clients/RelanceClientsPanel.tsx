@@ -8,7 +8,7 @@ import FormField, { inputClass } from '../../components/ui/FormField';
 import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
 import { formaterDate, formaterFcfa, formaterSolde } from '../../hooks/useFormatage';
 import { useNotifier } from '../../notifications/useNotifier';
-import { useClient, useClients, useFacturesClient } from './hooks';
+import { useClient, useClients, useFacturesCompte } from './hooks';
 
 interface Props {
   filialeId: string;
@@ -19,8 +19,9 @@ interface Props {
 function RelanceEditeur({ filiale, client }: { filiale: Props['filiale']; client: Client }) {
   const notifier = useNotifier();
   const { utilisateur } = useCurrentUtilisateur();
-  const { factures } = useFacturesClient(client.id);
-  const impayees = useMemo(() => factures.filter((f) => f.statut !== 'ANNULEE' && f.reste_a_payer > 0), [factures]);
+  // Reste dû réel : une facture réglée par versement ne se relance pas.
+  const { factures } = useFacturesCompte(client);
+  const impayees = useMemo(() => factures.filter((f) => f.reste_du > 0), [factures]);
   const [exclues, setExclues] = useState<Set<string>>(new Set());
   const [edition, setEdition] = useState<{ objet: string; corps: string } | null>(null);
   const retenues = impayees.filter((f) => !exclues.has(f.id));
@@ -59,7 +60,7 @@ function RelanceEditeur({ filiale, client }: { filiale: Props['filiale']; client
           return (
             <label key={f.id} className="flex items-start gap-2 text-sm cursor-pointer">
               <input type="checkbox" className="rounded mt-0.5" checked={!exclues.has(f.id)} onChange={(e) => { setExclues((s) => { const n = new Set(s); if (e.target.checked) n.delete(f.id); else n.add(f.id); return n; }); setEdition(null); }} />
-              <span><span className="font-mono">{f.numero}</span> du {formaterDate(f.date_vente)} · reste <span className="font-mono text-red-600">{formaterFcfa(f.reste_a_payer)}</span>{retard > 0 && <span className="ml-1 text-xs text-orange-700">(échue depuis {retard} j)</span>}</span>
+              <span><span className="font-mono">{f.numero}</span> du {formaterDate(f.date_vente)} · reste <span className="font-mono text-red-600">{formaterFcfa(f.reste_du)}</span>{retard > 0 && <span className="ml-1 text-xs text-orange-700">(échue depuis {retard} j)</span>}</span>
             </label>
           );
         })}

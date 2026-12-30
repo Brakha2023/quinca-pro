@@ -1,6 +1,6 @@
-import { nombreImport, type Cellule } from '../articles';
+import type { Cellule } from '../articles';
 import {
-  dateImport, parcourirTiers, preparerImportTiers, texteCellule, trouverEnteteTiers,
+  dateImport, parcourirTiers, preparerImportTiers, soldeOuvertureImport, texteCellule, trouverEnteteTiers,
   type EnteteTiersTrouve, type ExistantsTiers, type LigneIgnoree,
 } from '../commun/importTiers';
 
@@ -14,19 +14,22 @@ import {
  */
 
 export type ColonneImportFournisseur =
-  | 'code' | 'raison_sociale' | 'solde_initial' | 'date_effet_solde'
+  | 'code' | 'raison_sociale' | 'solde_initial' | 'montant_du' | 'date_effet_solde'
   | 'mobile' | 'telephone' | 'adresse' | 'email' | 'interlocuteur' | 'mobile_interlocuteur'
   | 'numero_rc' | 'numero_cc' | 'famille' | 'banque' | 'numero_compte_bancaire';
 
 /**
  * Entêtes reconnus, normalisés. Un relevé de fournisseur dit « DETTE » ou
  * « À PAYER » là où un fichier de clients disait « CRÉANCE » : les deux
- * désignent le solde d'ouverture, chacun de son côté du compte.
+ * désignent ce qui reste dû, chacun de son côté du compte, et se lisent sans
+ * retourner le signe (`montant_du`). « SOLDE » suit le signe de l'écran
+ * (`solde_initial` ; voir `soldeOuvertureImport`).
  */
 export const ENTETES_IMPORT_FOURNISSEUR: Record<ColonneImportFournisseur, string[]> = {
   code: ['CODE', 'CODE FOURNISSEUR', 'REFERENCE', 'REF', 'N COMPTE', 'NUMERO COMPTE'],
   raison_sociale: ['RAISON SOCIALE', 'NOM', 'FOURNISSEUR', 'DESIGNATION', 'LIBELLE'],
-  solde_initial: ['SOLDE INITIAL', 'SOLDE', 'SOLDE D OUVERTURE', 'SOLDE OUVERTURE', 'DETTE', 'DU', 'A PAYER', 'RESTE A PAYER', 'ANCIEN SOLDE'],
+  solde_initial: ['SOLDE INITIAL', 'SOLDE', 'SOLDE D OUVERTURE', 'SOLDE OUVERTURE', 'ANCIEN SOLDE'],
+  montant_du: ['DETTE', 'DU', 'A PAYER', 'RESTE A PAYER'],
   date_effet_solde: ['DATE SOLDE', 'DATE EFFET', 'DATE D EFFET', 'ARRETE AU', 'AU'],
   mobile: ['MOBILE', 'PORTABLE', 'CELLULAIRE', 'GSM'],
   telephone: ['TELEPHONE', 'TEL', 'FIXE'],
@@ -54,7 +57,7 @@ export class EntetesFournisseurIntrouvablesError extends Error {
 export interface LigneImportFournisseur {
   code: string;
   raison_sociale: string;
-  /** Positif : la maison lui doit. Négatif : elle a une avance à son crédit. */
+  /** Au signe de la base, déjà retourné : positif, la maison lui doit ; négatif, elle a une avance chez lui. */
   solde_initial: number;
   date_effet_solde: string;
   mobile: string;
@@ -80,7 +83,7 @@ export function fournisseursDepuisGrille(grille: Cellule[][]): LigneImportFourni
   return parcourirTiers(grille, ENTETES_IMPORT_FOURNISSEUR, { nom: 'raison_sociale', code: 'code' }, entete).map((lire) => ({
     code: texteCellule(lire('code')),
     raison_sociale: texteCellule(lire('raison_sociale')),
-    solde_initial: nombreImport(lire('solde_initial')),
+    solde_initial: soldeOuvertureImport(lire, entete, { solde: 'solde_initial', du: 'montant_du' }),
     date_effet_solde: dateImport(lire('date_effet_solde')),
     mobile: texteCellule(lire('mobile')),
     telephone: texteCellule(lire('telephone')),

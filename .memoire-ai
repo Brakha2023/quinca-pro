@@ -21,7 +21,7 @@ PowerSync rejoue vers Supabase quand la connexion revient.
 Les utilisateurs sont des gérants, des caissiers et des magasiniers, pas des
 informaticiens. L'écran doit dire ce qu'il fait en français courant.
 
-Version actuelle : **1.4.0**. Installeur Windows produit le 23 novembre 2026.
+Version actuelle : **1.5.0**. Installeur Windows produit le 29 décembre 2026.
 
 ---
 
@@ -93,8 +93,11 @@ Une tentative de compilation croisée directe depuis macOS (`cargo-xwin`) a
 téléchargé 1,1 Go de SDK Microsoft pour s'arrêter sur un `llvm-rc` manquant :
 c'est une impasse, le script Docker est la seule voie.
 
-Le script applique `git diff HEAD` par-dessus l'archive du commit : les
-modifications en cours sont donc embarquées, commitées ou non.
+Le script applique `git diff HEAD` par-dessus l'archive du commit, puis copie
+les fichiers **non suivis** que `.gitignore` n'écarte pas : les modifications en
+cours sont donc embarquées, commitées ou non, fichiers neufs compris. Jusqu'au
+29 décembre 2026 il oubliait ces derniers (`git diff HEAD` ne les voit pas) :
+un module créé et pas encore ajouté à Git manquait au build.
 
 ---
 
@@ -402,6 +405,30 @@ dans les 43 fichiers d'écran.
   partagée `MOUVEMENT_HORS_VENTE_ANNULEE` (dans `PilotageRepository`, importée
   par `RapportsRepository`). L'annulation vient après la vente et peut tomber
   dans un autre mois.
+- **Le reste dû d'une facture client ne se lit pas dans `ventes.reste_a_payer`.**
+  Cette colonne est la part laissée à crédit **le jour de la vente**, et la
+  correction d'une vente s'en sert comme telle (elle reprend ce que la vente
+  avait mis au compte) : aucun versement ne la diminue, et il ne faut pas
+  qu'il le fasse. Le reste dû se calcule (`restesDusFactures`,
+  `core/clients/imputation.ts`) : part à crédit − imputations
+  (`imputations_reglements_clients`, migration `20261230000000`), borné par
+  le solde du compte, réparti des factures récentes vers les anciennes — ce
+  qui a été versé sans désigner de facture paie les plus anciennes d'abord.
+  Fiche client, relance et ancienneté des créances du pilotage lisent ce
+  calcul (`useFacturesCompte`). Le journal des ventes, lui, garde la part à
+  crédit du jour : c'est un journal. Décision du 30 décembre 2026 : un
+  versement peut régler **plusieurs** factures (table de liaison), choix de
+  l'utilisateur.
+- **Le signe d'un solde de tiers, à l'écran, est l'inverse de la base.** En
+  base, `solde_initial`/`solde_actuel` restent positifs pour ce qui est dû
+  (par le client, ou par la maison au fournisseur) — ne pas y toucher, tous
+  les calculs et déclencheurs en dépendent. L'écran, le papier et la colonne
+  « Solde » des imports Excel écrivent `-` ce qui reste dû, `+` une avance,
+  suivi du mot (« -150 000 F dû », « +25 000 F avoir », « -425 000 F à
+  payer ») : `formaterSolde` / `SIGNES_SOLDE` (`core/commun/solde.ts`),
+  `soldeOuvertureImport` (`core/commun/importTiers.ts`). Une colonne d'import
+  nommée « Créance », « Dû », « Dette », « À payer » n'est **pas** retournée :
+  un positif y reste une dette. Décision de l'utilisateur, 30 décembre 2026.
 - **Les permissions** : « un droit qu'on n'aurait aucune raison de retirer n'a
   pas à être une permission ». Le catalogue vit dans
   `core/parametres/permissions.ts`, pas dans un CHECK Postgres : ajouter une
@@ -411,7 +438,8 @@ dans les 43 fichiers d'écran.
 
 ## 7 bis. Les permissions : où elles s'appliquent, et où elles ne s'appliquent pas
 
-Le catalogue vit dans `core/parametres/permissions.ts` — **44 permissions**, et
+Le catalogue vit dans `core/parametres/permissions.ts` — **43 permissions**
+(44 jusqu'au retrait de `ventes.forcer_stock`, le 28 décembre 2026), et
 c'est lui la vérité, pas un CHECK Postgres. Trois mécanismes les font respecter,
 et il faut savoir lequel protège quoi avant d'en ajouter une.
 
@@ -462,7 +490,7 @@ mécanismes ci-dessus ferment la porte, pas le coffre.
 
 ### Ce qui reste à faire côté serveur, et dans quel ordre
 
-`a_permission()` ne garde que **4 permissions sur 44**, et seulement sur les
+`a_permission()` ne garde que **4 permissions sur 43**, et seulement sur les
 tables de paramétrage : `utilisateurs`, `roles`, `roles_permissions`,
 `parametres_filiale`, `categories_tresorerie`. Aucune table métier n'est
 protégée par permission — seulement par filiale (la RLS de `init_schema`).
@@ -980,8 +1008,32 @@ pris pour `23503`). **Non éprouvé** : la migration appliquée sur Supabase.
 
 ## 9. Où en est le projet
 
-Livré en **1.4.0**, le 23 novembre 2026 (voir [CHANGELOG.md](CHANGELOG.md) pour
-le détail) : l'argent ne bouge qu'à un geste nommé — la caisse reçoit à la
+Livré en **1.5.0**, le 29 décembre 2026 (voir [CHANGELOG.md](CHANGELOG.md) pour
+le détail, et l'ordre de déploiement côté serveur) : le superadministrateur
+ouvre, modifie, ferme et rouvre les établissements, crée les comptes et des
+rôles propres à un établissement ; le point de vente est repris — plus de
+catalogue à l'écran (fenêtre F2), F8 vend en espèces et imprime, un article
+sans stock suffisant ne se vend plus (`ventes.forcer_stock` retirée), le prix
+se négocie au ticket mais un prix modifié doit dépasser le prix d'achat ; les
+permissions s'appliquent bouton par bouton ; un compte désactivé ne peut plus
+rien, même par l'API. Installeur
+`apps/desktop/dist-windows/QuincaPro_1.5.0_x64-setup.exe`, guide
+`Guide-QuincaPro-1.5.0.pdf` à côté. Ajouts du 30 décembre, **absents de
+l'installeur construit le 29** (à reconstruire avant diffusion) : « Crédit
+client » grisé avec son motif, le versement client qui règle une ou
+plusieurs factures (reste dû calculé, voir § 7), le signe des soldes de
+tiers (`-` dû, `+` avance), imports Excel compris (voir § 7), et les deux
+raccourcis en bas à gauche du point de vente (*Ventes*, *Règlement client* :
+`features/pos/ReglementClientPos.tsx`), et l'en-tête des factures et
+documents A4 rendu au papier (la règle Ctrl+P de `index.css` masquait toute
+balise `<header>` ; elle est désormais bornée à `#root` — toute règle
+d'impression pour l'écran doit l'être, les pièces vivent hors de `#root`),
+et le logo de l'enseigne en tête de la barre de menu (`LOGO_ENSEIGNE_QUERY`,
+`useLogoEnseigne` : établissement courant, sinon maison mère ; sigle QCF à
+défaut). Le nom « CISSÉ & FRÈRES / Quincaillerie - SASU » sous le logo reste
+écrit en dur dans `MainLayout.tsx`.
+
+1.4.0 (23 novembre), la version précédente : l'argent ne bouge qu'à un geste nommé — la caisse reçoit à la
 validation de journée, elle paie à l'approbation d'une dépense —, rien ne
 s'efface (toute correction se contre-passe et se lit), chaque total du tableau
 de bord porte le raccourci qui le détaille, la remise fournisseur se donne en
@@ -996,16 +1048,20 @@ pagination de vingt écrans, impression reprise de bout en bout.
 
 ### Resté en suspens
 
-0. **Les migrations `20261227000000` à `20261228100000` sont appliquées
-   sur Supabase** — dit par l'utilisateur le 28 décembre 2026, non vérifié
-   d'ici. **Restent `20261228200000`** (fonctions internes fermées) **puis
-   `20261228300000`** (codes des refus), qui n'attendent rien du poste. **`supabase/sync-streams.yaml` doit être
-   redéployé dans PowerSync** : l'utilisateur ne l'a pas confirmé, le lui
-   demander. Sans le flux, un établissement fermé disparaît de l'écran au
-   lieu d'y attendre qu'on le rouvre, et les comptes de direction n'arrivent
-   pas dans la liste du superadministrateur. Le CHANGELOG n'a pas
-   encore de section pour cette version : la dater avec l'installeur, et y
-   écrire ces consignes.
+0. **Avant de déployer l'installeur 1.5.0 sur les postes** (consignes dans la
+   section 1.5.0 du CHANGELOG) : les migrations `20261227000000` à
+   `20261228100000` sont appliquées sur Supabase — dit par l'utilisateur le
+   28 décembre 2026, non vérifié d'ici. **Restent `20261228200000`**
+   (fonctions internes fermées), **`20261228300000`** (codes des refus) et
+   **`20261228400000`** (retrait de `ventes.forcer_stock`, facultative), et
+   **`20261230000000`** (imputations des versements clients, ajoutée le
+   30 décembre — sans elle, un versement imputé est refusé et mis de côté).
+   **`supabase/sync-streams.yaml` doit être redéployé dans PowerSync** (il
+   porte aussi `imputations_reglements_clients` depuis le 30 décembre) :
+   l'utilisateur ne l'a pas confirmé, le lui demander. Sans le flux, un
+   établissement fermé disparaît de l'écran au lieu d'y attendre qu'on le
+   rouvre, et les comptes de direction n'arrivent pas dans la liste du
+   superadministrateur.
 1. **L'impression sous WebView2** n'a jamais été vérifiée sur un vrai poste
    Windows. C'est le point le plus important.
 2. **L'habillage est terminé** : tous les modules ont leur bandeau `Carte` et

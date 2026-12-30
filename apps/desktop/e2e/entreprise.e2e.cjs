@@ -200,6 +200,38 @@ const texteDe = async (page, selecteur) => (await page.textContent(selecteur)).r
   verifier((await texteDe(page, '.document-logo')) === 'QCF',
     'faute de logo chargé, les initiales de la raison sociale — « et » ne compte pas');
 
+  console.log('Le logo dans la barre de menu');
+  // Deux pixels distincts : on sait ainsi lequel des logos le menu a pris.
+  const LOGO_FILIALE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const LOGO_MAISON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  const logoDuMenu = () => page.evaluate(() => document.querySelector('aside [data-testid=menu-logo]')?.getAttribute('src') ?? null);
+  verifier((await logoDuMenu()) === null && (await texteDe(page, 'aside')).startsWith('QCF'),
+    'menu : sans logo chargé, le sigle reste en tête de la barre');
+  await page.evaluate(async ({ LOGO_FILIALE }) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    await db.execute("UPDATE parametres_filiale SET logo_couleur = ? WHERE id = 'pf-1'", [LOGO_FILIALE]);
+  }, { LOGO_FILIALE });
+  await page.waitForFunction((l) => document.querySelector('aside [data-testid=menu-logo]')?.getAttribute('src') === l, LOGO_FILIALE);
+  verifier(true, 'menu : le logo chargé dans Paramètres → Entreprise prend la place du sigle, sans recharger');
+  // La filiale perd son logo, la maison mère en a un : le menu montre la maison.
+  await page.evaluate(async ({ LOGO_MAISON }) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    await db.execute("INSERT OR REPLACE INTO filiales (id, code, nom, type, est_active) VALUES ('mm-1', 'MM', 'Maison mère', 'MAISON_MERE', 1)");
+    await db.execute(
+      `INSERT OR REPLACE INTO parametres_filiale (id, filiale_id, nom_commercial, telephone_principal, adresse, ville, pays, assujetti_tva, taux_tva, prix_saisis, devise, logo_entete)
+       VALUES ('pf-mm', 'mm-1', 'Maison mère', '27 00', 'Plateau', 'Abidjan', 'Côte d''Ivoire', 1, 18, 'TTC', 'XOF', ?)`, [LOGO_MAISON]);
+    await db.execute("UPDATE parametres_filiale SET logo_couleur = NULL WHERE id = 'pf-1'");
+  }, { LOGO_MAISON });
+  await page.waitForFunction((l) => document.querySelector('aside [data-testid=menu-logo]')?.getAttribute('src') === l, LOGO_MAISON);
+  verifier(true, 'menu : un établissement sans logo montre celui de la maison mère, pas des initiales');
+  await page.evaluate(async () => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    await db.execute("DELETE FROM parametres_filiale WHERE id = 'pf-mm'");
+    await db.execute("DELETE FROM filiales WHERE id = 'mm-1'");
+  });
+  await page.waitForFunction(() => !document.querySelector('aside [data-testid=menu-logo]'));
+  verifier(true, 'menu : logo retiré partout, le sigle revient');
+
   console.log('Sans la permission');
   const { browser: b2, page: p2, erreurs: e2 } = await ouvrirNavigateur();
   await simulerSession(p2, { permissions: ['parametres.lire'] });

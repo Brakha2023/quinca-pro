@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculerSolde, clientFormSchema, disponibiliteCredit, peutVendreACredit, statutCredit } from './client';
+import { calculerSolde, clientFormSchema, disponibiliteCredit, motifCreditFerme, peutVendreACredit, statutCredit } from './client';
 
 describe('client', () => {
   it('calcule le solde depuis les cumuls', () => {
@@ -27,5 +27,19 @@ describe('client', () => {
     expect(clientFormSchema.safeParse({ raison_sociale: 'X', email: 'pas-un-email' }).success).toBe(false);
     const ok = clientFormSchema.parse({ raison_sociale: ' Sarl Koné ', code: 'ab1', plafond_credit: '5000' });
     expect(ok).toMatchObject({ raison_sociale: 'Sarl Koné', code: 'AB1', plafond_credit: 5000, email: '' });
+  });
+});
+
+describe('motifCreditFerme', () => {
+  it('ouvert dès que le plafond dépasse 0, même atteint', () => {
+    expect(motifCreditFerme({ raison_sociale: 'ABDOUL', plafond_credit: 500_000 })).toBeNull();
+    expect(motifCreditFerme({ raison_sociale: 'ABDOUL', plafond_credit: 1 })).toBeNull();
+  });
+  it('plafond à 0 : nomme le client et dit où le fixer', () => {
+    expect(motifCreditFerme({ raison_sociale: 'ABDOUL', plafond_credit: 0 }))
+      .toBe('Crédit fermé : le plafond de crédit de ABDOUL est à 0 F. Fixez-le dans sa fiche (Clients → Modifier) pour lui vendre à crédit.');
+  });
+  it('sans client : demande d’en rattacher un', () => {
+    expect(motifCreditFerme(null)).toBe('Crédit : rattachez d’abord un client au ticket.');
   });
 });

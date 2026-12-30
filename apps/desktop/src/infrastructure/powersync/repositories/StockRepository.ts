@@ -315,15 +315,26 @@ export function bonsStockQuery(filialeId: string | null, filtres: FiltresBons) {
   };
 }
 
+/**
+ * Le disponible de chaque article d'un dépôt — quantité moins réservée, tel
+ * que la sortie de stock le juge. Le point de vente le suit en direct pour
+ * dire, avant l'encaissement, ce que le dépôt ne peut pas donner.
+ */
+export const DISPONIBLES_DEPOT_QUERY = 'SELECT article_id, quantite_disponible FROM stocks WHERE depot_id = ?';
+
 export interface LigneAAppliquer {
   article_id: string;
   quantite: number;
   cout_unitaire: number | null;
 }
 
+/**
+ * Aucune option n'ouvre une sortie au-delà du disponible : une vente, une
+ * casse ou un transfert ne fait jamais passer le stock sous zéro. Ce qui est
+ * en rayon sans être en stock se régularise d'abord par une entrée ou un
+ * inventaire.
+ */
 export interface OptionsMouvement {
-  /** Autorise une sortie au-delà du disponible (stock négatif assumé, ex. vente forcée par un gérant). */
-  autoriserNegatif?: boolean;
   /** Fournisseur ayant livré la marchandise (entrées d'achat). */
   fournisseurId?: string | null;
   /** Part de la remise du bon portée par la ligne, en francs : justifie le coût net retenu. */
@@ -739,7 +750,7 @@ export class StockRepository extends BaseRepository {
     options: OptionsMouvement = {},
   ): Promise<void> {
     const etat = await this.lireEtat(tx, ligne.article_id, depotId);
-    const resultat = appliquerMouvement(etat, type, ligne.quantite, ligne.cout_unitaire, { articleId: ligne.article_id, autoriserNegatif: options.autoriserNegatif });
+    const resultat = appliquerMouvement(etat, type, ligne.quantite, ligne.cout_unitaire, { articleId: ligne.article_id });
     const now = this.maintenant();
 
     if (etat.id) {

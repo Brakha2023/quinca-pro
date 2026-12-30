@@ -6,3 +6,5 @@ export * from './journal';
 export * from './proforma';
 export * from './facture';
 export * from './liasse';
+export * from './stockTicket';
+export * from './prixTicket';

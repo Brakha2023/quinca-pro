@@ -7,8 +7,8 @@ import { arrondirFcfa } from '../../../core/commun/prix';
 import { verifierEmpreinte } from '../../auth/empreinteLocale';
 import { codePoste, numeroCourt, numeroPiece } from '../../desktop/identitePoste';
 import {
-  calculerLigne, preparerVente, venteModifiable,
-  type VenteAEnregistrer, type VentePreparee,
+  calculerLigne, preparerVente, prixArticles, PrixSousAchatError, prixSousAchat, venteModifiable,
+  type LignePrixArticle, type VenteAEnregistrer, type VentePreparee,
 } from '../../../core/ventes';
 import { BaseRepository } from './BaseRepository';
 import { StockRepository } from './StockRepository';
@@ -19,8 +19,6 @@ export interface ContexteVente {
   caisseId: string;
   caisseCode: string;
   depotId: string;
-  /** Vente forcée malgré un stock insuffisant (réservé aux profils autorisés). */
-  autoriserStockNegatif?: boolean;
   /** Proforma facturée par cette vente : passe FACTUREE dans la même transaction. */
   proformaId?: string | null;
 }
@@ -33,7 +31,6 @@ export interface ContexteVente {
 export interface ContexteModification {
   filialeId: string;
   utilisateurId: string | null;
-  autoriserStockNegatif?: boolean;
 }
 
 export interface FiltresVentes {
@@ -134,6 +131,7 @@ export class VentesRepository extends BaseRepository {
     // doublon, et cela ne change pas avec un préfixe réglable.
     const numeroCourtVente = numeroCourt(await this.prefixePiece(this.db, ctx.filialeId, 'vente'));
     return this.db.writeTransaction(async (tx) => {
+      await this.verifierPrix(tx, vente);
       const id = this.nouvelId();
       const now = this.maintenant();
       const t = preparee.totaux;
@@ -161,7 +159,7 @@ export class VentesRepository extends BaseRepository {
         await this.stock.appliquerDansTransaction(
           tx, ctx, ctx.depotId, 'SORTIE_VENTE',
           { article_id: l.article_id, quantite: l.quantite, cout_unitaire: null },
-          preparee.numero, null, { autoriserNegatif: ctx.autoriserStockNegatif },
+          preparee.numero, null,
         );
       }
 
@@ -206,6 +204,26 @@ export class VentesRepository extends BaseRepository {
 
       return { id, preparee, numeroCourt: numeroCourtVente, numeroLivraison, numeroCourtLivraison };
     });
+  }
+
+  /**
+   * Un prix modifié au comptoir doit dépasser le prix d'achat (voir
+   * `core/ventes/prixTicket`). Le ticket l'a dit, mais la base juge à son
+   * tour, avec les prix de cet instant : l'écran a pu encaisser avant d'avoir
+   * lu les prix, et une vente s'enregistre aussi sans passer par lui.
+   *
+   * La correction d'une vente (`modifier`) n'est pas jugée : elle ne change
+   * aucun prix, et un prix d'achat relevé depuis ne doit pas empêcher de
+   * corriger une quantité.
+   */
+  private async verifierPrix(tx: Transaction, vente: VenteAEnregistrer): Promise<void> {
+    const ids = [...new Set(vente.lignes.map((l) => l.article_id))];
+    const lignes = await tx.getAll<LignePrixArticle>(
+      `SELECT id, prix_achat, prix_vente, prix_vip FROM articles WHERE id IN (${ids.map(() => '?').join(', ')})`,
+      ids,
+    );
+    const tropBas = prixSousAchat(vente.lignes, prixArticles(lignes));
+    if (tropBas.length > 0) throw new PrixSousAchatError(tropBas);
   }
 
   /**
@@ -299,7 +317,7 @@ export class VentesRepository extends BaseRepository {
         await this.stock.appliquerDansTransaction(
           tx, interne, depotId, 'SORTIE_VENTE',
           { article_id: l.article_id, quantite: l.quantite, cout_unitaire: null },
-          numero, motif, { autoriserNegatif: ctx.autoriserStockNegatif },
+          numero, motif,
         );
       }
 

@@ -27,15 +27,19 @@ describe('catalogue', () => {
     ]);
   });
 
-  it('garde les trois vérifications qui existaient en dur dans l’interface', () => {
-    // Avant les rôles, ces trois-là étaient écrites `profil === 'GERANT' || 'DIRECTEUR'`.
+  it('garde les vérifications qui existaient en dur dans l’interface', () => {
+    // Avant les rôles, elles étaient écrites `profil === 'GERANT' || 'DIRECTEUR'`.
+    // La troisième, « vendre malgré un stock insuffisant », a disparu avec la vente forcée.
     expect(estPermission('ventes.valider')).toBe(true);
-    expect(estPermission('ventes.forcer_stock')).toBe(true);
     expect(estPermission('sync.decider')).toBe(true);
   });
 
   it('ne reconnaît pas un code inventé', () => {
     expect(estPermission('ventes.supprimer_tout')).toBe(false);
+  });
+
+  it('n’offre plus de vente au-delà du stock, à aucun rôle', () => {
+    expect(estPermission('ventes.forcer_stock')).toBe(false);
   });
 
   it('retrouve le module d’une permission', () => {

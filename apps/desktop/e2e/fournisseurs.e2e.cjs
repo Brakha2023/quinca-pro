@@ -133,14 +133,14 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   await page.waitForURL(/#\/fournisseurs\/compte\?id=/);
   await page.locator('[data-testid=compte-indicateurs]').waitFor();
   verifier(true, 'fiche à onglets créée → ouverture du compte fournisseur');
-  await page.locator('tbody tr', { hasText: 'Solde initial' }).locator('text=10 000 F avoir').waitFor();
+  await page.locator('tbody tr', { hasText: 'Solde initial' }).locator('text=+10 000 F avoir').waitFor();
   const avance = await page.evaluate(async () => {
     const { db } = await import('/src/infrastructure/powersync/database.ts');
     return (await db.get("SELECT solde_initial FROM fournisseurs WHERE raison_sociale = 'CIM IVOIRE SA'")).solde_initial;
   });
   const tuilesFournisseur = (await page.textContent('[data-testid=compte-indicateurs]')).replace(/[\u202f\u00a0]/g, ' ');
-  verifier(avance === -10000 && tuilesFournisseur.includes('10 000 F avoir') && !/[-−]\s?\d/.test(tuilesFournisseur),
-    `avance versée chez le fournisseur : −10 000 en base, « 10 000 F avoir » à l’écran (${avance} · ${tuilesFournisseur.slice(0, 120)})`);
+  verifier(avance === -10000 && tuilesFournisseur.includes('+10 000 F avoir') && !/-\d/.test(tuilesFournisseur),
+    `avance versée chez le fournisseur : −10 000 en base, « +10 000 F avoir » à l’écran (${avance} · ${tuilesFournisseur.slice(0, 120)})`);
 
   await sousMenu.getByRole('link', { name: 'Compte fournisseur' }).click();
   await page.locator('[data-testid=select-fournisseur]').selectOption(r.fid);
@@ -317,8 +317,8 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   await page.getByTestId('importer-fournisseurs').click();
   const boiteImport = page.getByRole('dialog', { name: 'Importer des fournisseurs' });
   const consignes = (await boiteImport.getByTestId('consignes-import').textContent()).replace(/\s+/g, ' ');
-  // Le sens du solde est l'inverse de celui des clients : c'est le piège de
-  // cet écran, et les consignes doivent le dire sans ambiguïté.
+  // Le signe est celui de l'écran, comme chez les clients : les consignes
+  // doivent dire ce que veut dire un négatif ici.
   verifier(consignes.includes('la maison doit'),
     'les consignes disent qu’un solde positif est ce que la maison doit au fournisseur');
   verifier(consignes.includes('avance déjà versée'),
@@ -330,6 +330,7 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   const classeurFournisseurs = (() => {
     const feuille = XLSX.utils.aoa_to_sheet([
       ['BALANCE FOURNISSEURS AU 31/12/2026', null, null, null, null],
+      // « A PAYER » dit déjà ce qui est dû : un positif y est une dette, sans signe à retourner.
       ['CODE', 'RAISON SOCIALE', 'A PAYER', 'ARRETE AU', 'REPRESENTANT'],
       ['IMP-F1', 'SOCIMAT CI', '425 000', '31/12/2026', 'M. Diarra'],
       [null, 'QUINCAILLERIE DU PONT', -50000, '31/12/2026', null],

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import { calculerTotaux } from '../../../core/ventes';
+import { calculerTotaux, peutAjouter } from '../../../core/ventes';
 import Modal from '../../components/ui/Modal';
 import { formaterFcfa } from '../../hooks/useFormatage';
 import { usePOSStore } from '../../stores/pos.store';
 import { useFamilles } from '../articles/hooks';
-import { useCatalogue, useRechercheArticle, type ArticleCatalogue } from './hooks';
+import { useAjoutAuTicket, useCatalogue, useRechercheArticle, type ArticleCatalogue } from './hooks';
 
 interface Props {
   filialeId: string;
@@ -39,9 +39,15 @@ function Stock({ article }: { article: ArticleCatalogue }) {
  * prend le premier article — le code exact en tête, d'où la douchette — lu en
  * base, et non dans une liste qui n'a peut-être pas fini de suivre la frappe.
  * F8, F9 et F11 restent ceux du ticket (voir `TicketPanel`).
+ *
+ * Un article en rupture reste dans la liste — le client demande, le caissier
+ * doit pouvoir répondre —, mais il est grisé et ne va pas au ticket : le
+ * choisir dit pourquoi, au pied de la fenêtre. De même pour celui dont tout le
+ * stock est déjà au ticket.
  */
 export default function CatalogueModal({ filialeId, depotId, depot, rechercheInitiale = '', prixVip, onClose }: Props) {
-  const { lignes, remise, ajouterArticle } = usePOSStore();
+  const { lignes, remise } = usePOSStore();
+  const ajouterAuTicket = useAjoutAuTicket(depot, prixVip);
   const [recherche, setRecherche] = useState(rechercheInitiale);
   const [familleId, setFamilleId] = useState('');
   const { familles } = useFamilles(filialeId, { actives: true });
@@ -52,6 +58,8 @@ export default function CatalogueModal({ filialeId, depotId, depot, rechercheIni
   const [choisi, setChoisi] = useState(false);
   /** Le dernier article ajouté depuis la fenêtre : le pied le confirme. */
   const [dernier, setDernier] = useState<{ id: string; designation: string } | null>(null);
+  /** Le dernier article refusé, faute de stock : le pied dit pourquoi. */
+  const [refus, setRefus] = useState<string | null>(null);
   const champ = useRef<HTMLInputElement>(null);
   const liste = useRef<HTMLUListElement>(null);
 
@@ -83,8 +91,9 @@ export default function CatalogueModal({ filialeId, depotId, depot, rechercheIni
   }, []);
 
   const ajouter = (article: ArticleCatalogue) => {
-    ajouterArticle(article, 1, prixVip);
-    setDernier({ id: article.id, designation: article.designation });
+    const raison = ajouterAuTicket(article);
+    setRefus(raison);
+    if (!raison) setDernier({ id: article.id, designation: article.designation });
   };
 
   const valider = async () => {
@@ -152,9 +161,11 @@ export default function CatalogueModal({ filialeId, depotId, depot, rechercheIni
       pied={
         <>
           <p className="mr-auto self-center text-sm text-neutral-600" aria-live="polite" data-testid="catalogue-resume">
-            {dernier
-              ? <>Ajouté : <strong className="text-neutral-900">{dernier.designation}</strong>{quantiteDernier ? ` (${quantiteDernier} au ticket)` : ''} · </>
-              : null}
+            {refus
+              ? <><strong className="text-red-700" data-testid="catalogue-refus">{refus}</strong> · </>
+              : dernier
+                ? <>Ajouté : <strong className="text-neutral-900">{dernier.designation}</strong>{quantiteDernier ? ` (${quantiteDernier} au ticket)` : ''} · </>
+                : null}
             {totaux.nombre_articles} article(s) au ticket · <span className="font-mono font-semibold text-neutral-900">{formaterFcfa(totaux.total_ttc)}</span>
           </p>
           <button type="button" onClick={onClose} className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg">
@@ -176,6 +187,8 @@ export default function CatalogueModal({ filialeId, depotId, depot, rechercheIni
             {articles.map((a, index) => {
               const quantite = auTicket.get(a.id);
               const selectionne = index === actif;
+              // Plus rien à vendre : rupture, ou tout le stock déjà au ticket.
+              const epuise = !peutAjouter(lignes, a.id, a.stock_disponible);
               return (
                 // Le clavier reste dans le champ de recherche (combobox) : la
                 // ligne se choisit à la souris, l'option active s'annonce par
@@ -185,9 +198,11 @@ export default function CatalogueModal({ filialeId, depotId, depot, rechercheIni
                   id={`article-${a.id}`}
                   role="option"
                   aria-selected={selectionne}
+                  aria-disabled={epuise || undefined}
+                  title={epuise ? 'Plus de stock à vendre dans ce dépôt' : undefined}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => { setActif(index); setChoisi(true); ajouter(a); champ.current?.focus(); }}
-                  className={`grid grid-cols-[6.5rem_1fr_auto_8rem_4.5rem] items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectionne ? 'bg-primary-50' : 'hover:bg-neutral-50'}`}
+                  className={`grid grid-cols-[6.5rem_1fr_auto_8rem_4.5rem] items-center gap-3 px-4 py-2.5 transition-colors ${epuise ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${selectionne ? 'bg-primary-50' : 'hover:bg-neutral-50'}`}
                 >
                   <span className="text-xs font-mono text-primary-700 truncate">{a.code}</span>
                   <span className="text-sm font-medium text-neutral-900 truncate">{a.designation}</span>

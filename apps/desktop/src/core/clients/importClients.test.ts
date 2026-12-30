@@ -6,14 +6,17 @@ import {
   preparerImportClients, trouverEnteteClient, type LigneImportClient,
 } from './importClients';
 
-/** Un fichier tel qu'on le reçoit : un titre, les entêtes, les clients, un total. */
+/**
+ * Un fichier tel qu'on le reçoit : un titre, les entêtes, les clients, un
+ * total. La colonne « SOLDE » suit le signe de l'écran : `-` le client doit.
+ */
 const FICHIER: Cellule[][] = [
   ['LISTE DES CLIENTS AU 31/12/2026', null, null, null],
   ['CODE', 'NOM', 'SOLDE', 'DATE SOLDE'],
-  ['CLI-001', 'ETS KOUAME ET FILS', '150 000', '31/12/2026'],
-  [null, 'MADAME ADJOUA', -25000, '31/12/2026'],
+  ['CLI-001', 'ETS KOUAME ET FILS', '-150 000', '31/12/2026'],
+  [null, 'MADAME ADJOUA', 25000, '31/12/2026'],
   ['CLI-003', 'QUINCAILLERIE DU PONT', 0, null],
-  ['TOTAL', null, 125000, null],
+  ['TOTAL', null, -125000, null],
 ];
 
 const aucun = { codes: new Set<string>(), noms: new Set<string>() };
@@ -33,7 +36,7 @@ describe('trouverEnteteClient', () => {
 
   it('suit les colonnes dans leur ordre réel', () => {
     const e = trouverEnteteClient([['Créance', 'Client', 'Mobile']]);
-    expect(e?.colonnes).toEqual({ solde_initial: 0, raison_sociale: 1, mobile: 2 });
+    expect(e?.colonnes).toEqual({ montant_du: 0, raison_sociale: 1, mobile: 2 });
   });
 
   it('rend null quand aucune colonne ne nomme le client', () => {
@@ -68,9 +71,21 @@ describe('clientsDepuisGrille', () => {
     });
   });
 
-  // Positif : le client doit. Négatif : une avance à son crédit.
-  it('garde le signe du solde', () => {
+  // Dans « SOLDE », le signe est celui de l'écran : `+` une avance. En base, elle est négative.
+  it('retourne le signe d’une colonne « Solde », écrite comme à l’écran', () => {
     expect(clientsDepuisGrille(FICHIER)[1]).toMatchObject({ raison_sociale: 'MADAME ADJOUA', solde_initial: -25000, code: '' });
+    expect(clientsDepuisGrille(FICHIER)[2]).toMatchObject({ solde_initial: 0 });
+    expect(Object.is(clientsDepuisGrille(FICHIER)[2].solde_initial, -0)).toBe(false);
+  });
+
+  // « Créance » dit par son nom ce qu'elle contient : un positif y est une dette du client.
+  it('garde le signe d’une colonne « Créance », qui dit déjà ce qui est dû', () => {
+    const lignes = clientsDepuisGrille([['Client', 'Créance'], ['ETS KOUAME', '150 000'], ['MADAME ADJOUA', -25000]]);
+    expect(lignes.map((l) => l.solde_initial)).toEqual([150000, -25000]);
+  });
+
+  it('préfère « Solde » quand le fichier porte aussi une colonne « Dû »', () => {
+    expect(clientsDepuisGrille([['Nom', 'Dû', 'Solde'], ['ETS KOUAME', 999, '-150 000']])[0].solde_initial).toBe(150000);
   });
 
   it('refuse un fichier sans entêtes, en disant lesquels', () => {

@@ -21,18 +21,19 @@ describe('trouverEnteteFournisseur', () => {
   it('trouve les entêtes sous le titre', () => {
     expect(trouverEnteteFournisseur(RELEVE)).toMatchObject({
       ligne: 1,
-      colonnes: { code: 0, raison_sociale: 1, solde_initial: 2, date_effet_solde: 3 },
+      colonnes: { code: 0, raison_sociale: 1, montant_du: 2, date_effet_solde: 3 },
     });
   });
 
   /*
    * Un relevé de fournisseur dit « DETTE » ou « À PAYER » là où un fichier de
-   * clients disait « CRÉANCE » : les deux désignent le solde d'ouverture,
-   * chacun de son côté du compte.
+   * clients disait « CRÉANCE » : les deux désignent ce qui reste dû, chacun
+   * de son côté du compte.
    */
   it('reconnaît le vocabulaire du compte fournisseur', () => {
-    expect(trouverEnteteFournisseur([['Fournisseur', 'Dette']])?.colonnes).toEqual({ raison_sociale: 0, solde_initial: 1 });
-    expect(trouverEnteteFournisseur([['Nom', 'À payer']])?.colonnes).toEqual({ raison_sociale: 0, solde_initial: 1 });
+    expect(trouverEnteteFournisseur([['Fournisseur', 'Dette']])?.colonnes).toEqual({ raison_sociale: 0, montant_du: 1 });
+    expect(trouverEnteteFournisseur([['Nom', 'À payer']])?.colonnes).toEqual({ raison_sociale: 0, montant_du: 1 });
+    expect(trouverEnteteFournisseur([['Nom', 'Solde']])?.colonnes).toEqual({ raison_sociale: 0, solde_initial: 1 });
   });
 
   it('rend null quand aucune colonne ne nomme le fournisseur', () => {
@@ -49,9 +50,15 @@ describe('fournisseursDepuisGrille', () => {
     });
   });
 
-  // Positif : la maison doit. Négatif : une avance déjà versée au fournisseur.
-  it('garde le signe du solde', () => {
+  // « À payer » dit par son nom ce qu'elle contient : un positif y est ce que la maison doit.
+  it('garde le signe d’une colonne « À payer », qui dit déjà ce qui est dû', () => {
     expect(fournisseursDepuisGrille(RELEVE)[1]).toMatchObject({ raison_sociale: 'QUINCAILLERIE DU PONT', solde_initial: -50000, code: '' });
+  });
+
+  // Dans « Solde », le signe est celui de l'écran : `-` à payer, `+` une avance chez lui.
+  it('retourne le signe d’une colonne « Solde », écrite comme à l’écran', () => {
+    const lignes = fournisseursDepuisGrille([['Nom', 'Solde'], ['SOCIMAT CI', '-425 000'], ['QUINCAILLERIE DU PONT', 50000]]);
+    expect(lignes.map((l) => l.solde_initial)).toEqual([425000, -50000]);
   });
 
   it('refuse un fichier sans entêtes, en disant lesquels', () => {

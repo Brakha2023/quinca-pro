@@ -6,7 +6,7 @@ import { formaterFcfa, formaterDate, formaterSolde, tonSolde } from '../../hooks
 import ClientFormModal from './ClientFormModal';
 import ReglementModal from './ReglementModal';
 import { LIBELLES_STATUT_VENTE } from '../../../core/ventes';
-import { useClient, useFacturesClient, useReglementsClient } from './hooks';
+import { useClient, useFacturesCompte, useReglementsClient } from './hooks';
 
 export const STATUT_CREDIT_STYLE: Record<StatutCredit, { label: string; cls: string }> = {
   A_JOUR: { label: 'À jour', cls: 'bg-green-100 text-green-700' },
@@ -28,7 +28,7 @@ function Kpi({ label, value, tone = 'text-neutral-900' }: { label: string; value
 export default function ClientDetailsModal({ filialeId, clientId, onClose }: { filialeId: string; clientId: string; onClose: () => void }) {
   const client = useClient(clientId);
   const { reglements } = useReglementsClient(clientId);
-  const { factures } = useFacturesClient(clientId);
+  const { factures } = useFacturesCompte(client);
   const [modal, setModal] = useState<'modifier' | 'reglement' | null>(null);
   const totalFactures = factures.filter((f) => f.statut !== 'ANNULEE').reduce((s, f) => s + f.total_ttc, 0);
   const totalReglements = reglements.reduce((s, r) => s + r.montant, 0);
@@ -80,7 +80,7 @@ export default function ClientDetailsModal({ filialeId, clientId, onClose }: { f
                       <td className="px-3 py-2">{formaterDate(f.date_vente)}</td>
                       <td className="px-3 py-2 font-mono">{f.numero}</td>
                       <td className="px-3 py-2 text-right font-mono">{formaterFcfa(f.total_ttc)}</td>
-                      <td className={`px-3 py-2 text-right font-mono ${f.reste_a_payer > 0 ? 'text-red-600 font-semibold' : 'text-neutral-500'}`}>{formaterFcfa(f.reste_a_payer)}</td>
+                      <td className={`px-3 py-2 text-right font-mono ${f.reste_du > 0 ? 'text-red-600 font-semibold' : 'text-neutral-500'}`}>{formaterFcfa(f.reste_du)}</td>
                       <td className="px-3 py-2 text-neutral-600">{LIBELLES_STATUT_VENTE[(f.statut ?? 'EN_ATTENTE') as keyof typeof LIBELLES_STATUT_VENTE] ?? f.statut}</td>
                     </tr>
                   ))}

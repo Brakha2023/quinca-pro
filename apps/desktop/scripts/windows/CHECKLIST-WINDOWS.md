@@ -26,7 +26,7 @@ SmartScreen affiche « Windows a protégé votre ordinateur » → *Informations
 - [ ] **Pièces jointes employés** : sélection d'une photo et d'un contrat PDF via la boîte de dialogue Windows ; contrat consultable dans l'app (PDF affiché dans la fiche).
 - [ ] **Import du catalogue** : Catalogue → *Importer Excel* ouvre la boîte de dialogue Windows ; charger un export `ETAT_LISTEARTICLE.xls` → le nombre d'articles importés correspond au fichier (le **premier** article de la feuille compris) et les lignes rejetées sont expliquées.
 - [ ] **Recherche** : accents (« koné ») — même limite qu'ailleurs (ASCII seulement), à noter, pas un bug Windows.
-- [ ] **Raccourcis POS** : F2 (recherche), F10 (nouvelle vente), F11 (encaisser) — vérifier qu'ils ne sont pas interceptés par Windows.
+- [ ] **Raccourcis POS** : F2 (fenêtre des articles), F8 (vente en espèces et factures), F9 (brouillon), F10 (nouvelle vente), F11 (encaisser) — vérifier qu'ils ne sont pas interceptés par Windows ni par le clavier du portable (touche Fn).
 - [ ] **Boîtes de confirmation** (annulation de vente, validation de journée, désactivations) : modales de l'app, jamais de dialogue système.
 
 ## Modules récents (à passer une fois sur Windows)
@@ -38,6 +38,17 @@ SmartScreen affiche « Windows a protégé votre ordinateur » → *Informations
 - [ ] **Export Excel** (Stock → Entrée, et Fournisseurs → Bons de commande) : le bouton *Exporter en Excel* ouvre la **boîte d'enregistrement Windows** (et non un téléchargement silencieux) ; le fichier s'ouvre dans Excel avec les colonnes, la remise et les totaux. C'est le point le plus incertain de cette version : il repose sur deux plugins Tauri ajoutés récemment, jamais exécutés hors du navigateur.
 - [ ] **Remise de ligne** : saisir une remise sur une entrée, vérifier que le coût moyen de l'article tient compte du net et que le bon imprimé affiche la remise.
 - [ ] **Entrée de stock avec fournisseur** : choisir un fournisseur, valider, puis le retrouver dans Stock → Mouvements (colonne et filtre *Fournisseur*). Vérifier que la ligne remonte bien dans Supabase (c'est la colonne ajoutée le plus récemment).
+
+## Nouveau en 1.5.0 (à passer sur le poste mis à jour)
+
+- [ ] **Mise à jour par-dessus la 1.4.0** : passer `QuincaPro_1.5.0_x64-setup.exe` sur un poste où la 1.4.0 tourne, **avec des écritures en attente** (faites hors ligne). Après la mise à jour : la page de connexion affiche *Version 1.5.0*, les données du poste sont là, la file d'envoi part à la reconnexion. Si l'installeur propose de désinstaller l'ancienne version d'abord, accepter, et vérifier la même chose.
+- [ ] **Réglages du poste** (caisse, dépôt, format d'impression) : toujours là après un redémarrage de l'app **et** après la mise à jour.
+- [ ] **F8** : la vente s'enregistre, puis la boîte d'impression Windows s'ouvre sur la **facture ×2**, logo compris (sous WebView2, `window.print()` ne peut pas imprimer sans cette boîte : la noter si l'on attendait une impression silencieuse).
+- [ ] **Logo** sur le **ticket 80 mm** de la thermique, et sur une facture réimprimée depuis Ventes.
+- [ ] **Prix au ticket** : taper un prix dans *Prix unit.* — les milliers se groupent pendant la frappe, le total suit ; au prix d'achat, la ligne passe en rouge et ENCAISSER / ESPÈCES se grisent ; au-dessus, tout se rouvre.
+- [ ] **Stock insuffisant** : un article en rupture n'entre pas au ticket (message), une quantité au-delà du stock met la ligne en rouge et bloque l'encaissement.
+- [ ] **Choix du dépôt** d'un clic sur son nom, en haut du point de vente : la fenêtre s'ouvre, le dépôt change, la caisse reste.
+- [ ] **Paramètres → Établissements** et **Nouveau compte** (superadministrateur, en ligne) : les fenêtres s'ouvrent et répondent depuis le poste Windows. Ne pas ouvrir d'établissement « pour voir » : la base de production le garderait, même fermé. Faire l'essai complet avec le premier vrai établissement ou le premier vrai compte à créer.
 
 ## Hors ligne (le point clé)
 

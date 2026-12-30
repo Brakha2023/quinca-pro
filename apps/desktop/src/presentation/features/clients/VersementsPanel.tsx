@@ -7,7 +7,7 @@ import Carte from '../../components/ui/Carte';
 import Indicateur from '../../components/ui/Indicateur';
 import Pagination from '../../components/ui/Pagination';
 import { usePagination } from '../../hooks/usePagination';
-import { LIBELLES_NATURE_VERSEMENT, LIBELLES_TYPE_REGLEMENT, lettrerVersements, type FactureClient, type VersementLettre } from '../../../core/clients';
+import { LIBELLES_TYPE_REGLEMENT, designationVersement, lettrerVersements, type FactureClient, type VersementLettre } from '../../../core/clients';
 import { FACTURES_CLIENT_QUERY } from '../../../infrastructure/powersync/repositories/ClientsRepository';
 import DocumentImprimable from '../../components/print/DocumentImprimable';
 import Modal from '../../components/ui/Modal';
@@ -16,7 +16,7 @@ import { formaterDate, formaterFcfa } from '../../hooks/useFormatage';
 import { formaterDateHeure } from '../ventes/VenteDetailsModal';
 import ReglementModal from './ReglementModal';
 import SelectClient from './SelectClient';
-import { useClient, useClients, useVersements, type VersementVueRow } from './hooks';
+import { useClient, useClients, useFacturesRegleesVersement, useImputationsClient, useVersements, type VersementVueRow } from './hooks';
 
 interface Props {
   filialeId: string;
@@ -41,7 +41,39 @@ function NouveauVersement({ filialeId, onClose }: { filialeId: string; onClose: 
 function useLettrage(clientId: string | null) {
   const { data: reglements } = useQuery<{ id: string; date_reglement: string; montant: number; vente_id: string | null }>('SELECT id, date_reglement, montant, vente_id FROM reglements_clients WHERE client_id = ?', [clientId ?? '']);
   const { data: factures } = useQuery<FactureClient>(FACTURES_CLIENT_QUERY, [clientId ?? '']);
-  return useMemo(() => new Map(lettrerVersements(reglements, factures).map((v) => [v.reglement_id, v])), [reglements, factures]);
+  const imputations = useImputationsClient(clientId);
+  return useMemo(() => new Map(lettrerVersements(reglements, factures, imputations).map((v) => [v.reglement_id, v])), [reglements, factures, imputations]);
+}
+
+/** Reçu d'un versement : montant, mode, et les factures qu'il règle, une par ligne. */
+function RecuVersement({ v, filiale, onClose }: { v: VersementVueRow; filiale: Props['filiale']; onClose: () => void }) {
+  const reglees = useFacturesRegleesVersement(v.id);
+  const totalImpute = reglees.reduce((s, f) => s + (f.montant ?? 0), 0);
+  return (
+    <DocumentImprimable titre="Reçu de versement" filiale={filiale} onClose={onClose}>
+      <div className="document-cartouches">
+        <table style={{ width: '48%', margin: 0 }}><tbody>
+          <tr><th>N° reçu</th><td>{v.numero}</td></tr>
+          <tr><th>Date</th><td>{formaterDateHeure(v.date_reglement)}</td></tr>
+          <tr><th>Nature</th><td>{designationVersement(v, v.factures_reglees ? v.factures_reglees.split(', ') : undefined)}{v.vente_numero ? ` — vente ${v.vente_numero}` : ''}</td></tr>
+          <tr><th>Mode</th><td>{LIBELLES_TYPE_REGLEMENT[(v.type_reglement ?? 'ESPECES') as TypeReglement]}{v.reference ? ` · ${v.reference}` : ''}</td></tr>
+        </tbody></table>
+        <div className="document-bloc" style={{ width: '48%' }}><strong className="document-bloc-titre">Reçu de</strong>{v.client_nom}<br />Code : {v.client_code}</div>
+      </div>
+      <table><tbody><tr><th style={{ textAlign: 'left' }}>Montant versé</th><td className="num" style={{ fontSize: 16 }}><strong>{formaterFcfa(v.montant)}</strong></td></tr></tbody></table>
+      {reglees.length > 0 && (
+        <table className="document-liste" data-testid="recu-factures-reglees">
+          <thead><tr><th>Facture réglée</th><th>Date</th><th>Montant imputé</th></tr></thead>
+          <tbody>
+            {reglees.map((f) => <tr key={f.vente_id}><td>{f.numero ?? '—'}</td><td>{formaterDate(f.date_vente)}</td><td className="num">{formaterFcfa(f.montant)}</td></tr>)}
+            {(v.montant ?? 0) > totalImpute && <tr><td colSpan={2}>Reste en avance sur le compte</td><td className="num">{formaterFcfa((v.montant ?? 0) - totalImpute)}</td></tr>}
+          </tbody>
+        </table>
+      )}
+      <p>Encaissé par {[v.utilisateur_prenom, v.utilisateur_nom].filter(Boolean).join(' ')}{v.caisse_nom ? ` · ${v.caisse_nom}` : ''}</p>
+      <div className="document-cartouches"><table style={{ width: '70mm', margin: 0 }}><thead><tr><th>Cachet / Signature</th></tr></thead><tbody><tr><td className="document-signature" /></tr></tbody></table></div>
+    </DocumentImprimable>
+  );
 }
 
 /** Historique des versements de la filiale : bons payés et avances, montants utilisés et disponibilités, reçu et historique imprimables. */
@@ -59,7 +91,7 @@ export default function VersementsPanel({ filialeId, filiale }: Props) {
   // Le lettrage (utilisé / disponibilité) n'a de sens que client par client.
   const lettrage = useLettrage(clientId || null);
   const lettre = (v: VersementVueRow): VersementLettre | undefined => lettrage.get(v.id);
-  const nature = (v: VersementVueRow) => LIBELLES_NATURE_VERSEMENT[v.vente_id ? 'BON_PAYE' : 'AVANCE_PAYEE'];
+  const nature = (v: VersementVueRow) => designationVersement(v, v.factures_reglees ? v.factures_reglees.split(', ') : undefined);
   const total = versements.reduce((s, v) => s + (v.montant ?? 0), 0);
   const totalUtilise = clientId ? versements.reduce((s, v) => s + (lettre(v)?.utilise ?? 0), 0) : null;
   const totalDispo = clientId ? versements.reduce((s, v) => s + (lettre(v)?.disponibilite ?? 0), 0) : null;
@@ -136,22 +168,7 @@ export default function VersementsPanel({ filialeId, filiale }: Props) {
       <Pagination etat={pages} nom="versement" data-testid="pagination-versements" />
 
       {modal?.type === 'nouveau' && <NouveauVersement filialeId={filialeId} onClose={() => setModal(null)} />}
-      {modal?.type === 'recu' && (
-        <DocumentImprimable titre="Reçu de versement" filiale={filiale} onClose={() => setModal(null)}>
-          <div className="document-cartouches">
-            <table style={{ width: '48%', margin: 0 }}><tbody>
-              <tr><th>N° reçu</th><td>{modal.v.numero}</td></tr>
-              <tr><th>Date</th><td>{formaterDateHeure(modal.v.date_reglement)}</td></tr>
-              <tr><th>Nature</th><td>{nature(modal.v)}{modal.v.vente_numero ? ` — vente ${modal.v.vente_numero}` : ''}</td></tr>
-              <tr><th>Mode</th><td>{LIBELLES_TYPE_REGLEMENT[(modal.v.type_reglement ?? 'ESPECES') as TypeReglement]}{modal.v.reference ? ` · ${modal.v.reference}` : ''}</td></tr>
-            </tbody></table>
-            <div className="document-bloc" style={{ width: '48%' }}><strong className="document-bloc-titre">Reçu de</strong>{modal.v.client_nom}<br />Code : {modal.v.client_code}</div>
-          </div>
-          <table><tbody><tr><th style={{ textAlign: 'left' }}>Montant versé</th><td className="num" style={{ fontSize: 16 }}><strong>{formaterFcfa(modal.v.montant)}</strong></td></tr></tbody></table>
-          <p>Encaissé par {[modal.v.utilisateur_prenom, modal.v.utilisateur_nom].filter(Boolean).join(' ')}{modal.v.caisse_nom ? ` · ${modal.v.caisse_nom}` : ''}</p>
-          <div className="document-cartouches"><table style={{ width: '70mm', margin: 0 }}><thead><tr><th>Cachet / Signature</th></tr></thead><tbody><tr><td className="document-signature" /></tr></tbody></table></div>
-        </DocumentImprimable>
-      )}
+      {modal?.type === 'recu' && <RecuVersement v={modal.v} filiale={filiale} onClose={() => setModal(null)} />}
       {modal?.type === 'historique' && (
         <DocumentImprimable titre="Historique des versements clients" filiale={filiale} onClose={() => setModal(null)}>
           <p>{clientId ? clients.find((c) => c.id === clientId)?.raison_sociale : 'Tous clients'} · du {dateDebut || '…'} au {dateFin || '…'} · édité le {new Date().toLocaleDateString('fr-FR')}</p>

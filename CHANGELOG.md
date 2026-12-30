@@ -13,6 +13,212 @@ déployer les postes) · **Attention** (ce qui change pour les utilisateurs).
 
 ---
 
+## 1.5.0 — 29 décembre 2026
+
+Deux chantiers font cette version. **Le superadministrateur tient la maison depuis
+l'application** : il ouvre, modifie, ferme et rouvre les établissements, crée les comptes du
+personnel et des rôles propres à un établissement — ce qui se faisait jusqu'ici à la main, dans
+le tableau de bord Supabase ou le SQL Editor. **Le point de vente est repris** : l'écran ne montre
+plus le catalogue, `F8` encaisse en espèces et imprime d'un geste, un article sans stock suffisant
+ne se vend plus, et le prix se négocie au ticket sans jamais descendre au prix d'achat.
+
+Entre les deux, un travail de fond sur les droits : les permissions s'appliquent bouton par
+bouton, un compte désactivé ne peut plus rien, même auprès du serveur, le compte du
+superadministrateur ne se touche que par un superadministrateur, et les fonctions internes du
+serveur ne sont plus des routes de l'API.
+
+### Base de données — à appliquer avant de déployer les postes
+
+Dans l'ordre, dans le SQL Editor de Supabase :
+
+1. `20261227000000_comptes_roles_etablissement.sql` — `creer_compte()`, et les rôles propres à
+   un établissement (`roles.filiale_id`).
+2. `20261227100000_creer_etablissement.sql` — `creer_etablissement()` : l'établissement, son
+   dépôt et sa caisse principaux d'un seul geste. L'écriture directe dans `filiales` se réserve
+   au superadministrateur.
+3. `20261227200000_modifier_fermer_etablissement.sql` — modifier, fermer, rouvrir.
+4. `20261228000000_proteger_compte_superadmin.sql` — le compte d'un superadministrateur ne se
+   modifie que par un superadministrateur actif ; son empreinte hors ligne ne s'écrit que depuis
+   sa propre session.
+5. `20261228100000_compte_desactive_empreinte.sql` — un compte désactivé ne lit plus que sa
+   fiche et n'écrit plus rien (refus `28000`) ; une empreinte hors ligne n'appartient qu'à son
+   titulaire.
+6. `20261228200000_fermer_fonctions_internes.sql` — quatre fonctions faites pour le serveur seul
+   (`rafraichir_fenetre_historique`, `recalculer_acces_filiales`, `appliquer_cumul_client`,
+   `appliquer_cumul_fournisseur`) quittent l'API. Le rendez-vous quotidien de pg_cron continue
+   de les appeler ; rien ne change pour la synchronisation des postes.
+7. `20261228300000_codes_refus_declencheurs.sql` — les refus des déclencheurs portent un code :
+   le poste les met de côté (`echecs_envoi`) au lieu de rejouer sans fin et de bloquer toute sa
+   file d'envoi derrière eux.
+8. `20261228400000_retirer_vente_forcee.sql` — retire `ventes.forcer_stock` des rôles qui la
+   portaient. Facultative : rien ne casse sans elle, l'application ne lit plus ce code.
+9. `20261230000000_imputations_reglements_clients.sql` — la table
+   `imputations_reglements_clients` : la part d'un versement client affectée à chaque facture
+   qu'il règle. Le serveur refuse (`23514`) une imputation hors du compte du client ou au-delà
+   du versement. La fenêtre d'historique en tient compte : une facture soldée par versement
+   quitte les postes à son heure, ses imputations la suivent.
+
+Puis **redéployer `supabase/sync-streams.yaml` dans PowerSync**. Le flux envoie désormais les
+établissements fermés (l'écran *Établissements* doit les montrer pour qu'on les rouvre), les
+comptes de direction au seul superadministrateur, et les imputations des versements. Sans lui,
+un établissement fermé disparaît de l'écran au lieu d'y attendre, le superadministrateur ne voit
+pas les comptes de direction qu'il crée, et un versement imputé perd ses factures sur le poste
+qui l'a saisi — le temps que le flux les lui rende.
+
+Sans la migration 9, un versement imputé est refusé par le serveur et mis de côté
+(*Envois refusés*), et l'écran *État de synchronisation* signale la table absente.
+
+Sans les migrations 1 à 3, les écrans *Établissements* et *Nouveau compte* s'affichent, mais
+leur enregistrement est refusé : les fonctions qu'ils appellent n'existent pas sur le serveur.
+
+### Ajouté
+
+- **Le logo de l'entreprise en tête de la barre de menu**, à la place du sigle « QCF » : le logo
+  principal chargé dans *Paramètres → Entreprise & filiales* (à défaut celui d'en-tête, puis le noir
+  et blanc), posé sur une carte blanche pour rester lisible sur le fond sombre. Un établissement
+  sans logo montre celui de la maison mère ; sans aucun logo, le sigle reste. Barre repliée
+  comprise. Le changement se voit aussitôt, sans redémarrer.
+- **Deux raccourcis en bas à gauche du point de vente** : *Ventes* ouvre le journal des ventes,
+  *Règlement client* encaisse le versement d'un client en compte sans quitter la caisse — on
+  choisit le client (celui du ticket est proposé), puis s'ouvre la fenêtre de règlement du menu
+  *Clients*, factures à régler comprises, avec la caisse du poste déjà choisie. Le ticket en cours
+  est gardé dans les deux cas ; le solde du client qu'il affiche est relu après le versement.
+  Chaque bouton suit sa permission (`ventes.lire`, `clients.reglement`). La fenêtre de règlement
+  accepte désormais une caisse proposée (`caisseId`), posée seulement une fois la liste des
+  caisses arrivée.
+- **Un versement client règle une ou plusieurs factures.** La fenêtre de règlement (menu
+  *Clients*) liste les factures du client qui restent dues, avec ce qu'il reste sur chacune. On
+  coche celles que le versement paie : le montant se répartit de la plus ancienne à la plus
+  récente, chacune jusqu'à son reste dû, et chaque part se corrige à la main. Ce qui n'est imputé
+  à aucune facture reste une avance, comme avant. Une facture ne reçoit pas plus que son reste,
+  ni l'ensemble plus que le versement : l'écran le dit et grise *Encaisser*. Le relevé, l'historique
+  des versements et le reçu nomment les factures réglées ; le reçu donne la part de chacune.
+- **Paramètres → Établissements**, réservé au superadministrateur. **Ouvrir** une maison mère ou
+  une filiale crée en un geste l'établissement, son dépôt et sa caisse principaux — sans eux, son
+  point de vente refusait de s'ouvrir. **Modifier** change le nom, le type et les coordonnées,
+  pas le code, qui entre dans celui des rôles propres à l'établissement. **Fermer** ne détruit
+  rien : l'établissement sort des listes de choix et du périmètre des directeurs, ses données
+  quittent les postes et reviennent s'il **rouvre**. La fenêtre de fermeture dit d'abord ce qui
+  l'empêche — des comptes actifs, des transferts en route, le dernier établissement ouvert —,
+  puis ce qui y reste en stock, en caisse, en créances et en dettes. La fermeture se confirme en
+  tapant le code de l'établissement.
+- **Nouveau compte**, dans *Paramètres → Utilisateurs*, réservé au superadministrateur. Le
+  compte se crée en ligne avec un mot de passe provisoire, que l'application fait changer à la
+  première connexion. Jusqu'ici, un compte naissait dans le tableau de bord Supabase.
+- **Un rôle peut être propre à un établissement.** Il n'est proposé, et le serveur ne l'accepte,
+  que pour un compte de cet établissement. Les cinq rôles livrés restent communs à toute la
+  maison.
+- **`F8` au point de vente** : une vente en espèces au compte juste, enregistrée et ses factures
+  imprimées, sans passer par la fenêtre d'encaissement.
+- **La fenêtre des articles** (`F2`, ou le bouton *Articles (F2)*) : recherche, stock du dépôt, et
+  l'article entre au ticket d'un clic ou d'`Entrée`.
+- **Le dépôt de vente se change d'un clic** sur son nom, en haut du point de vente, sans toucher
+  à la caisse.
+- **Le prix se négocie au ticket.** La colonne *Prix unit.* est un champ, ouvert à tout caissier,
+  sans le droit de remise. Un prix modifié doit **dépasser le prix d'achat** : au prix d'achat ou
+  en dessous, la ligne passe en rouge, dit le prix à dépasser et bloque l'encaissement (`F8`,
+  `F11`, *ENCAISSER*, *ESPÈCES*) ; le brouillon reste possible. Le prix du catalogue — de vente
+  ou VIP — passe toujours, même s'il est lui-même sous le prix d'achat : c'est le gérant qui l'a
+  fixé. Sous un prix modifié, la ligne rappelle *Catalogue : 5 900 F*. La base revérifie à
+  l'enregistrement de la vente, avec les prix d'achat du moment (`PrixSousAchatError`).
+
+### Modifié
+
+- **Un article sans stock suffisant ne se vend plus, quel que soit le rôle.** En rupture dans
+  le dépôt de vente, il n'entre pas au ticket ; au-delà du stock, sa ligne passe en rouge, dit ce
+  qui reste et bloque l'encaissement. La sortie de stock refuse tout dépassement
+  (`StockInsuffisantError`), au cas où le stock aurait bougé entre la saisie et l'encaissement.
+  La permission *Vendre malgré un stock insuffisant* (`ventes.forcer_stock`) disparaît : le
+  catalogue compte **43 permissions**.
+- **L'écran de vente n'affiche plus les articles.** Ils entrent par leur code, à la douchette,
+  ou par la fenêtre des articles. Le ticket prend toute la place.
+- **Une quantité ramenée à zéro garde la ligne** au ticket : seule la corbeille retire un
+  article. Une ligne à zéro bloque l'encaissement et le dit.
+- **Les permissions sont tenues bouton par bouton** : remise, prix, caisses, règlements,
+  livraisons, annulation d'une vente. Le menu et les pages lisent la même table des accès
+  (`core/parametres/acces.ts`) : une entrée visible ne mène plus à une page qui refuse.
+- **« Crédit client » ne disparaît plus de l'encaissement quand il est fermé.** Il reste grisé,
+  et la phrase dessous dit pourquoi — pas de client au ticket, ou un plafond de crédit à 0 — et
+  où le fixer (`motifCreditFerme`). Le bouton caché faisait croire à une panne. Même chose à la
+  correction d'une vente. Un plafond atteint laisse le bouton ouvert : la vente qui le dépasse est
+  refusée, avec le chiffre.
+- **Le chèque n'est plus proposé au comptoir.** Ce qui ne se règle pas comptant part au compte
+  du client, où le chèque reste accepté au règlement. Les ventes déjà réglées par chèque le
+  gardent.
+- **Les préfixes de Paramètres → Numérotation s'appliquent enfin aux pièces**, pour vingt-deux
+  natures. L'écran en offrait huit, dont trois ne commandaient aucune pièce.
+- **Les soldes des clients et des fournisseurs s'écrivent avec leur signe et leur sens en toutes
+  lettres** : `-` ce qui reste dû, `+` une avance déjà versée. Chez un client : « -150 000 F dû »,
+  « +25 000 F avoir » ; chez un fournisseur : « -425 000 F à payer », « +50 000 F avoir » ; un
+  compte soldé, « 0 F », n'a ni signe ni mot (`core/commun/solde.ts`). La base ne change pas :
+  l'écran écrit l'inverse de son signe, qui reste positif pour ce qui est dû.
+- **Les imports Excel de clients et de fournisseurs suivent le signe de l'écran.** Dans une colonne
+  « Solde initial » (« Solde », « Ancien solde »…), `-` est ce qui reste dû, `+` une avance : le
+  signe est retourné à la lecture. Une colonne qui dit par son nom ce qui est dû — « Créance »,
+  « Dû », « Dette », « À payer », « Reste à payer » — se lit sans retourner : un montant positif y
+  reste une dette, comme sur une balance sortie d'un autre logiciel. Quand les deux sont là,
+  « Solde initial » l'emporte (`core/commun/importTiers` : `soldeOuvertureImport`). Les modèles
+  téléchargeables et les consignes des deux fenêtres d'import suivent. La fiche fournisseur demande le sens du solde d'ouverture, comme la
+  fiche client.
+- **Les réglages du poste** — caisse, dépôt, impression — ne se perdent plus d'un démarrage à
+  l'autre.
+
+### Corrigé
+
+- **Les factures et documents A4 sortaient sans leur en-tête** — ni logo, ni nom de la maison, ni
+  numéro de pièce —, alors que l'aperçu à l'écran les montrait. En cause, la règle d'impression
+  écrite pour Ctrl+P, qui retire la barre du haut de l'application : elle visait toute balise
+  `<header>`, et l'en-tête des pièces en est une. Elle ne vise plus que l'écran de l'application.
+  Touchait la réédition depuis le menu **Ventes**, la facture du comptoir et tous les documents
+  A4 (journaux, relevés, bons) ; le ticket 80 mm n'était pas concerné.
+- **Une facture payée par un versement restait « à payer »** dans la fiche client, la relance et
+  l'ancienneté des créances du pilotage : ces écrans lisaient la part laissée à crédit le jour de
+  la vente, qu'aucun versement ne diminue. Ils montrent désormais le **reste dû** : la part à
+  crédit, moins ce que des versements ont imputé à la facture, et borné par le solde du compte —
+  ce qui a été versé sans désigner de facture paie les plus anciennes d'abord. Un client qui a
+  tout soldé ne reçoit plus de relance pour des factures réglées. Les versements déjà enregistrés
+  sont pris en compte par ce calcul, sans reprise de données.
+- **Le logo** s'imprime sur le ticket 80 mm, et ne manque plus sur une facture choisie après la
+  vente, sortie par `F8` ou réimprimée.
+- **Un compte désactivé gardait, par l'API, la lecture et l'écriture de toute sa filiale** — de
+  toute l'entreprise pour un directeur, qui pouvait se rétablir lui-même. Il ne peut plus rien.
+  Si c'est lui qui tenait la session d'un poste partagé, le badge le dit et les écritures de ses
+  collègues attendent sans se perdre.
+- **Le compte du superadministrateur** pouvait être modifié, désactivé ou doté d'une empreinte
+  hors ligne par un directeur général, par l'API. Seul un superadministrateur y touche
+  désormais.
+- **Un refus sans code d'un déclencheur bloquait toute la file d'envoi d'un poste** (« Envoi
+  bloqué »), ventes comprises. Le refus est mis de côté avec son motif, la file repart.
+- **`rafraichir_fenetre_historique(0)`, appelable avec la seule clé anon**, retirait
+  l'historique soldé de tous les postes jusqu'au lendemain. La fonction n'est plus une route.
+- **Le script de l'installeur Windows** embarque les fichiers pas encore ajoutés à Git — il
+  appliquait `git diff HEAD`, qui les ignore, et un module nouveau manquait au build. Il ne copie
+  plus dans `dist-windows` que l'installeur de la version construite, et non tous ceux que le
+  cache Docker a gardés.
+
+### Attention
+
+- **Le serveur d'abord, les postes ensuite** : les migrations et le flux ci-dessus, puis
+  l'installeur sur chaque poste. Un poste resté en 1.4.0 continue de travailler, mais sans les
+  nouveaux écrans ni les blocages du point de vente — et son écran des rôles propose encore
+  *Vendre malgré un stock insuffisant*.
+- **Le caissier ne saisit plus de remise** (rôle livré *Caissier*) ; la remise inscrite à la
+  fiche du client continue de s'appliquer. Il peut en revanche **baisser un prix jusqu'au prix
+  d'achat exclu**, sans droit particulier, et la remise globale, réservée à `ventes.remise`,
+  n'est pas bornée par le prix d'achat.
+- **Le prix d'achat s'affiche au ticket** quand un prix est refusé : l'écran de caisse ne doit
+  pas être tourné vers le client.
+- **Un gérant ne vend plus au-delà du stock** : la marchandise arrivée sans bon d'entrée se
+  saisit d'abord (entrée en stock ou inventaire), puis se vend.
+- **Un prix d'achat non renseigné compte pour zéro** : tout prix négocié au-dessus de 0 F passe.
+  Renseigner les prix d'achat, c'est aussi ce qui fait le rapport des marges.
+- **Un fichier d'import préparé pour la 1.4.0 avec une colonne « Solde » se lit à l'envers** : ses
+  soldes dus y sont positifs, la 1.5.0 les prendrait pour des avances. Retourner le signe de la
+  colonne, ou la renommer « Créance » (clients) ou « Dette » (fournisseurs), avant l'import. Les
+  colonnes « Créance », « Dû », « Dette », « À payer » se lisent comme avant.
+
+---
+
 ## 1.4.0 — 23 novembre 2026
 
 Trois idées traversent cette version. **L'argent ne bouge qu'à un geste nommé** : il entre en

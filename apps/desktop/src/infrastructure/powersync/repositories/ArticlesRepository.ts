@@ -62,6 +62,13 @@ export function catalogueQuery(filialeId: string | null, depotId: string | null,
 
 export const ARTICLE_QUERY = 'SELECT * FROM articles WHERE id = ?';
 
+/**
+ * Les prix de tous les articles de la filiale, actifs ou non : une ligne
+ * reprise d'un brouillon peut porter un article retiré depuis. Le ticket juge
+ * avec eux le prix tapé au comptoir (voir `core/ventes/prixTicket`).
+ */
+export const PRIX_ARTICLES_QUERY = 'SELECT id, prix_achat, prix_vente, prix_vip FROM articles WHERE filiale_id = ?';
+
 /** Stock de l'article dépôt par dépôt, pour la fiche article. */
 export const STOCK_ARTICLE_QUERY = `
   SELECT s.depot_id, d.nom AS depot_nom, s.quantite, s.quantite_reservee, s.quantite_disponible,

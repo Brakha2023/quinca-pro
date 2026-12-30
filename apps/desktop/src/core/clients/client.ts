@@ -135,3 +135,19 @@ export function statutCredit(c: Pick<Client, 'plafond_credit' | 'solde_actuel'>)
 export function peutVendreACredit(c: Pick<Client, 'plafond_credit' | 'solde_actuel'>, montant: number): boolean {
   return c.solde_actuel + montant <= c.plafond_credit;
 }
+
+/**
+ * Pourquoi le mode « Crédit » est fermé à l'encaissement, ou `null` s'il est
+ * ouvert.
+ *
+ * Le bouton reste affiché, grisé, avec cette phrase : un bouton qui disparaît
+ * ne dit pas ce qu'il faudrait faire pour le voir, et le caissier croyait à une
+ * panne. Deux cas seulement ferment le crédit d'avance — pas de client, ou un
+ * plafond à 0. Un plafond **atteint** le laisse ouvert : c'est le montant de
+ * la vente qui décide, et `preparerVente` le refuse alors avec le chiffre.
+ */
+export function motifCreditFerme(c: Pick<Client, 'raison_sociale' | 'plafond_credit'> | null): string | null {
+  if (!c) return 'Crédit : rattachez d’abord un client au ticket.';
+  if (c.plafond_credit > 0) return null;
+  return `Crédit fermé : le plafond de crédit de ${c.raison_sociale} est à 0 F. Fixez-le dans sa fiche (Clients → Modifier) pour lui vendre à crédit.`;
+}

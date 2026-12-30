@@ -196,9 +196,16 @@ export const CA_PAR_FAMILLE_QUERY = `
   WHERE v.statut != 'ANNULEE' AND v.date_vente BETWEEN ? AND ? AND (? = '' OR v.filiale_id = ?)
   GROUP BY cle, libelle`;
 
-/** Les factures que les clients n'ont pas soldées, avec leur date : l'ancienneté s'en déduit. */
+/**
+ * Les factures laissées à crédit, avec leur date : l'ancienneté s'en déduit.
+ * `reste` est la part à crédit du jour de la vente ; `impute` ce que des
+ * versements lui ont affecté depuis, et `solde_client` borne le tout : le
+ * reste dû réel se calcule comme au compte client (`restesDusFactures`).
+ */
 export const FACTURES_IMPAYEES_QUERY = `
-  SELECT v.id, v.numero, v.date_vente AS date, v.reste_a_payer AS reste, c.raison_sociale AS client
+  SELECT v.id, v.numero, v.date_vente AS date, v.reste_a_payer AS reste, v.statut, v.client_id, c.raison_sociale AS client,
+    c.solde_actuel AS solde_client,
+    (SELECT COALESCE(SUM(i.montant), 0) FROM imputations_reglements_clients i WHERE i.vente_id = v.id) AS impute
   FROM ventes v
   LEFT JOIN clients c ON c.id = v.client_id
   WHERE v.statut != 'ANNULEE' AND v.reste_a_payer > 0 AND (? = '' OR v.filiale_id = ?)

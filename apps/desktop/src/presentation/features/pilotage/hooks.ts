@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery } from '@powersync/react';
+import { restesDusFactures } from '../../../core/clients';
 import {
   classement, consolider, debutDesMois, indicateurs, moisGlissants, repartirParAnciennete, repartitionStock,
   serieActiviteTiers, serieCaMarge,
@@ -69,14 +70,32 @@ export function useRepartitionStock(filialeId: string | null) {
   return { repartition: useMemo(() => repartitionStock(lignes), [lignes]), lignes };
 }
 
+interface FactureACreditBrute extends FactureImpayee {
+  statut: string;
+  client_id: string | null;
+  solde_client: number | null;
+  impute: number | null;
+}
+
 export function useAncienneteCreances(filialeId: string | null) {
-  const { data } = useQuery<FactureImpayee & { date: string }>(FACTURES_IMPAYEES_QUERY, [
+  const { data } = useQuery<FactureACreditBrute>(FACTURES_IMPAYEES_QUERY, [
     filialeId ?? '', filialeId ?? '',
   ]);
-  const factures = useMemo(
-    () => data.map((f) => ({ id: f.id, numero: f.numero, client: f.client, date: f.date, reste: f.reste ?? 0 })),
-    [data],
-  );
+  // Même reste dû qu'au compte client : une facture réglée par versement
+  // n'est plus une créance, et un compte en avoir n'en a aucune.
+  const factures = useMemo(() => {
+    const parClient = new Map<string, FactureACreditBrute[]>();
+    for (const f of data) parClient.set(f.client_id ?? '', [...(parClient.get(f.client_id ?? '') ?? []), f]);
+    const restes = new Map<string, number>();
+    for (const [clientId, fs] of parClient) {
+      const imputations = fs.map((f) => ({ reglement_id: '', vente_id: f.id, montant: f.impute ?? 0 }));
+      const solde = clientId ? (fs[0].solde_client ?? 0) : Number.POSITIVE_INFINITY;
+      for (const [id, reste] of restesDusFactures(fs.map((f) => ({ id: f.id, date_vente: f.date, reste_a_payer: f.reste ?? 0, statut: f.statut })), imputations, solde)) restes.set(id, reste);
+    }
+    return data
+      .map((f) => ({ id: f.id, numero: f.numero, client: f.client, date: f.date, reste: restes.get(f.id) ?? 0 }))
+      .filter((f) => f.reste > 0);
+  }, [data]);
   return useMemo(() => repartirParAnciennete(factures), [factures]);
 }
 

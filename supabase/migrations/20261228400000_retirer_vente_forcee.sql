@@ -1,0 +1,21 @@
+-- ============================================================
+-- PLUS DE VENTE AU-DELÀ DU STOCK
+-- ------------------------------------------------------------
+-- Le point de vente ne vend plus ce que le dépôt n'a pas, quel que soit le
+-- rôle : l'article en rupture n'entre pas au ticket, et la sortie de stock
+-- refuse tout dépassement. La permission `ventes.forcer_stock` (« Vendre
+-- malgré un stock insuffisant »), qui laissait un gérant passer outre et
+-- mettre le stock en négatif, a quitté le catalogue de l'application
+-- (`core/parametres/permissions.ts`).
+--
+-- Ses lignes restaient accordées au directeur et au gérant depuis
+-- 20260927000000 : on les retire, pour que la base dise la même chose que
+-- l'écran des rôles. Sans cette migration rien ne casse — l'application ne
+-- lit plus ce code —, mais un droit fantôme ne doit pas traîner dans un
+-- tableau de sécurité.
+--
+-- Le retrait est journalisé par `trg_roles_permissions_audit`, comme tout
+-- retrait de droit. La migration se rejoue sans effet.
+-- ============================================================
+
+delete from public.roles_permissions where permission = 'ventes.forcer_stock';

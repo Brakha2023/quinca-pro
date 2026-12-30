@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { MODES_PAIEMENT, type ModePaiementPropose } from '@quinca/shared-types';
+import type { ModePaiementPropose } from '@quinca/shared-types';
 import {
-  LIBELLES_MODE_PAIEMENT, ajouterAuPanier, calculerTotaux, lignesPanierDepuisVente,
+  ajouterAuPanier, calculerTotaux, lignesPanierDepuisVente,
   modeProposable, preparerVente, remiseDepuisVente, type LignePanier,
 } from '../../../core/ventes';
 import Bouton from '../../components/ui/Bouton';
+import { ModesPaiement } from '../pos/ModesPaiement';
 import type { Client } from '../../../core/clients';
 import { VentesRepository, type VenteVueRow } from '../../../infrastructure/powersync/repositories/VentesRepository';
 import ChampMontant from '../../components/ui/ChampMontant';
@@ -203,18 +204,12 @@ export default function VenteEditionModal({ vente, filialeId, onClose }: Props) 
 
         <div>
           <p className="text-xs font-medium text-neutral-700">Règlement</p>
-          <div className="mt-1 grid grid-cols-2 gap-2 md:grid-cols-4">
-            {MODES_PAIEMENT.filter((m) => m !== 'CREDIT' || (client && client.plafond_credit > 0)).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => { setMode(m); if (m !== 'ESPECES') setMontantPercu(totaux.total_ttc); }}
-                className={`rounded-lg border-2 px-3 py-2 text-sm font-medium transition-colors ${mode === m ? 'border-primary-500 bg-primary-50 text-primary-700' : 'border-neutral-200 text-neutral-700 hover:border-primary-300'}`}
-              >
-                {LIBELLES_MODE_PAIEMENT[m]}
-              </button>
-            ))}
-          </div>
+          <ModesPaiement
+            mode={mode}
+            client={client}
+            onChoisir={(m) => { setMode(m); if (m !== 'ESPECES') setMontantPercu(totaux.total_ttc); }}
+            className="mt-1 grid grid-cols-3 gap-2"
+          />
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">

@@ -28,13 +28,46 @@ describe('lettrerVersements', () => {
     expect(versements.find((v) => v.reglement_id === 'a2')).toMatchObject({ utilise: 2000, disponibilite: 8000 });
     expect(versements.find((v) => v.reglement_id === 'b1')).toMatchObject({ nature: 'BON_PAYE', utilise: 5000, disponibilite: 0 });
   });
+
+  it('compte un versement imputé comme utilisé par ses factures, son surplus restant une avance', () => {
+    const versements = lettrerVersements(
+      [{ id: 'r1', date_reglement: '2026-03-01', montant: 50000, vente_id: null }],
+      [
+        { id: 'v1', date_vente: '2026-01-10', total_ttc: 30000, statut: 'EN_ATTENTE' },
+        { id: 'v2', date_vente: '2026-02-10', total_ttc: 15000, statut: 'EN_ATTENTE' },
+        { id: 'v3', date_vente: '2026-02-20', total_ttc: 9000, statut: 'ANNULEE' },
+      ],
+      [
+        { reglement_id: 'r1', vente_id: 'v1', montant: 30000 },
+        { reglement_id: 'r1', vente_id: 'v2', montant: 10000 },
+        // Facture annulée depuis : ce qui lui était imputé redevient disponible.
+        { reglement_id: 'r1', vente_id: 'v3', montant: 5000 },
+      ],
+    );
+    expect(versements[0]).toMatchObject({ nature: 'FACTURES_REGLEES', apport: 50000, utilise: 40000, disponibilite: 10000 });
+  });
+});
+
+describe('construireReleveClient, versement imputé', () => {
+  it('nomme les factures que le versement règle', () => {
+    const releve = construireReleveClient(
+      { solde_initial: 0, date_effet_solde: null },
+      [
+        { id: 'v2', numero: 'F-2', date_vente: '2026-02-01', total_ttc: 20000, statut: 'EN_ATTENTE' },
+        { id: 'v1', numero: 'F-1', date_vente: '2026-01-01', total_ttc: 30000, statut: 'EN_ATTENTE' },
+      ],
+      [{ id: 'r1', numero: 'REG-1', date_reglement: '2026-03-01', montant: 50000, type_reglement: 'CHEQUE', vente_id: null }],
+      [{ reglement_id: 'r1', vente_id: 'v2' }, { reglement_id: 'r1', vente_id: 'v1' }],
+    );
+    expect(releve.at(-1)?.designation).toBe('Factures réglées : F-1, F-2 (Chèque)');
+  });
 });
 
 describe('composerRelanceClient', () => {
   it('liste les factures impayées avec le retard selon la période de règlement', () => {
     const { objet, corps } = composerRelanceClient(
       { filiale: { nom: 'Filiale Abidjan' }, client: { raison_sociale: 'ABDOUL', civilite: 'M.', contact: null, solde_actuel: 35000, periode_reglement: 'J30' },
-        facturesImpayees: [{ numero: 'C01-20260801-AB12', date_vente: '2026-08-01T10:00:00Z', reste_a_payer: 35000 }], signataire: 'Awa Koné', aujourdhui: new Date('2026-09-18T12:00:00Z') },
+        facturesImpayees: [{ numero: 'C01-20260801-AB12', date_vente: '2026-08-01T10:00:00Z', reste_du: 35000 }], signataire: 'Awa Koné', aujourdhui: new Date('2026-09-18T12:00:00Z') },
       (n) => `${n} F`, (iso) => iso ? iso.slice(0, 10) : '',
     );
     expect(objet).toContain('35000 F');

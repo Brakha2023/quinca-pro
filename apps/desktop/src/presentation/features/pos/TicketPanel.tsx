@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { usePowerSync } from '@powersync/react';
-import { ArchiveBoxIcon, InboxStackIcon, PrinterIcon, QrCodeIcon, Squares2X2Icon, TruckIcon, UserIcon } from '@heroicons/react/24/outline';
+import { ArchiveBoxIcon, BanknotesIcon, CreditCardIcon, InboxStackIcon, PrinterIcon, QrCodeIcon, Squares2X2Icon, TruckIcon, UserIcon } from '@heroicons/react/24/outline';
 import type { ClientRow } from '@quinca/shared-types';
 import { usePermissions } from '../../auth/usePermissions';
 import { clientFromRow } from '../../../core/clients';
+import { permissionDuChemin } from '../../../core/parametres';
 import {
-  aUneLigneSansQuantite, calculerTotaux, libelleBrouillon,
+  aUneLigneSansQuantite, calculerTotaux, libelleBrouillon, manquesDeStock, messageManques, messagePrixTropBas, prixSousAchat,
   type Brouillon, type FormatImpression, type LivraisonDemande,
 } from '../../../core/ventes';
 import { BrouillonsRepository } from '../../../infrastructure/powersync/repositories/BrouillonsRepository';
@@ -20,7 +22,8 @@ import ClientSelector from './ClientSelector';
 import LignesTicket from './LignesTicket';
 import LivraisonModal from './LivraisonModal';
 import PaiementModal from './PaiementModal';
-import { useBrouillons, useRechercheArticle } from './hooks';
+import ReglementClientPos from './ReglementClientPos';
+import { useAjoutAuTicket, useBrouillons, usePrixArticles, useRechercheArticle, useStocksDepot } from './hooks';
 import type { ContexteVente } from '../../../infrastructure/powersync/repositories/VentesRepository';
 
 interface Props {
@@ -28,7 +31,6 @@ interface Props {
   /** Nom du dépôt de vente, imprimé sur la facture A4. */
   depot: string;
   format: FormatImpression;
-  peutForcerStock: boolean;
 }
 
 const LIGNE_A_ZERO = 'Une ligne est à zéro : tapez sa quantité ou retirez-la avant de continuer.';
@@ -51,27 +53,65 @@ const LIGNE_A_ZERO = 'Une ligne est à zéro : tapez sa quantité ou retirez-la 
  * qu'elle se négocie au comptoir (voir `calculerTotaux`). Les lignes n'ont plus
  * de champ de remise — une proforma reprise ici peut en porter, et elle reste
  * alors calculée, mais le caissier n'a plus à ventiler à la main.
+ *
+ * **On ne vend pas ce que le dépôt n'a pas**, quel que soit le rôle (voir
+ * `core/ventes/stockTicket`). Un article en rupture n'entre pas au ticket ; une
+ * ligne qui demande plus que le stock se signale en rouge, et le ticket ne
+ * s'encaisse pas tant qu'elle n'est pas corrigée. Il se met de côté, en
+ * revanche : un brouillon ne sort rien du stock, et le client peut attendre
+ * l'arrivage.
+ *
+ * Le prix d'une ligne se modifie au comptoir, par tout caissier : on négocie.
+ * Un prix modifié doit **dépasser le prix d'achat** (voir
+ * `core/ventes/prixTicket`) ; plus bas, ou égal, la ligne se signale et le
+ * ticket ne s'encaisse pas. Le brouillon reste permis : le prix se discutera
+ * encore à la reprise.
  */
-export default function TicketPanel({ ctx, depot, format, peutForcerStock }: Props) {
-  const { lignes, client, remise, remiseAuto, setRemise, ajouterArticle, modifierQuantite, supprimerLigne, viderPanier, reprendreBrouillon } = usePOSStore();
+export default function TicketPanel({ ctx, depot, format }: Props) {
+  const { lignes, client, remise, remiseAuto, setRemise, modifierQuantite, modifierPrix, supprimerLigne, viderPanier, reprendreBrouillon } = usePOSStore();
   const { peut } = usePermissions();
+  const navigate = useNavigate();
+  // Les raccourcis suivent les droits du menu : un bouton qui mène à un écran fermé n'a rien à faire là.
+  const permissionVentes = permissionDuChemin('/ventes');
+  const peutVoirVentes = !permissionVentes || peut(permissionVentes);
+  const peutEncaisserReglement = peut('clients.reglement');
   const db = usePowerSync();
   const repository = useRepository(BrouillonsRepository);
   const { brouillons } = useBrouillons(ctx.filialeId);
   const notifier = useNotifier();
   const { rechercherUnique } = useRechercheArticle(ctx.filialeId, ctx.depotId);
   /** `especes` : l'encaissement d'un geste (F8), espèces au compte juste et factures imprimées. */
-  const [modal, setModal] = useState<'articles' | 'client' | 'livraison' | 'paiement' | 'especes' | 'brouillons' | null>(null);
+  const [modal, setModal] = useState<'articles' | 'client' | 'livraison' | 'paiement' | 'especes' | 'brouillons' | 'reglement' | null>(null);
   const [livraison, setLivraison] = useState<LivraisonDemande | null>(null);
   /** Le champ de saisie du comptoir, et la recherche passée à la fenêtre des articles. */
   const [saisie, setSaisie] = useState('');
   const [rechercheArticles, setRechercheArticles] = useState('');
   const champSaisie = useRef<HTMLInputElement>(null);
   const prixVip = Boolean(client && client.plafond_credit > 0);
+  const ajouter = useAjoutAuTicket(depot, prixVip);
+  const stocks = useStocksDepot(ctx.depotId);
+  const prix = usePrixArticles(ctx.filialeId);
   const totaux = calculerTotaux(lignes, remise);
   const ligneAZero = aUneLigneSansQuantite(lignes);
-  /** Le ticket peut s'encaisser ou se mettre de côté. */
+  /*
+   * Les lignes que le dépôt ne couvre pas. Vide le temps de la première
+   * lecture du stock, juste à l'ouverture de l'écran : la vente n'attend pas
+   * pour autant — un F8 tapé aussitôt se perdrait sans un mot —, et la base,
+   * qui juge toujours en dernier, refuse alors ce qui manque.
+   */
+  const manques = stocks ? manquesDeStock(lignes, stocks) : [];
+  /** Les lignes dont le prix modifié ne dépasse pas le prix d'achat. Vide, de même, avant la première lecture. */
+  const tropBas = prix ? prixSousAchat(lignes, prix) : [];
+  /** Le ticket peut se mettre de côté. */
   const pret = lignes.length > 0 && !ligneAZero;
+  /** Le ticket peut s'encaisser : le dépôt couvre chaque ligne, et chaque prix tient. */
+  const encaissable = pret && manques.length === 0 && tropBas.length === 0;
+  /** Ce qui retient l'encaissement, dit au caissier. */
+  const blocage = ligneAZero
+    ? LIGNE_A_ZERO
+    : manques.length > 0
+      ? messageManques(manques, depot)
+      : tropBas.length > 0 ? messagePrixTropBas(tropBas) : null;
 
   const nouvelleVente = () => { viderPanier(); setLivraison(null); };
 
@@ -88,8 +128,9 @@ export default function TicketPanel({ ctx, depot, format, peutForcerStock }: Pro
     // Vidé avant la lecture : la douchette peut déjà taper le code suivant.
     setSaisie('');
     const article = await rechercherUnique(texte);
-    if (article) ajouterArticle(article, 1, prixVip);
-    else ouvrirArticles(texte);
+    if (!article) { ouvrirArticles(texte); return; }
+    const refus = ajouter(article);
+    if (refus) notifier('erreur', refus);
   };
 
   // Aucune fenêtre ouverte : le focus revient à la saisie, prêt pour la douchette.
@@ -145,9 +186,9 @@ export default function TicketPanel({ ctx, depot, format, peutForcerStock }: Pro
       e.preventDefault();
       // Au clavier, le bouton grisé ne se voit pas : on dit pourquoi rien ne part.
       if (ligneAZero) { notifier('erreur', LIGNE_A_ZERO); return; }
-      if (e.key === 'F11') setModal('paiement');
-      else if (e.key === 'F8') setModal('especes');
-      else { setModal(null); void mettreEnBrouillon(); }
+      if (e.key === 'F9') { setModal(null); void mettreEnBrouillon(); return; }
+      if (blocage) { notifier('erreur', blocage); return; }
+      setModal(e.key === 'F11' ? 'paiement' : 'especes');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -182,7 +223,48 @@ export default function TicketPanel({ ctx, depot, format, peutForcerStock }: Pro
               <Squares2X2Icon className="w-5 h-5" /> Articles (F2)
             </button>
           </div>
-          <LignesTicket lignes={lignes} onQuantite={modifierQuantite} onRetirer={supprimerLigne} onChoisirArticles={() => ouvrirArticles()} />
+          <LignesTicket
+            lignes={lignes}
+            stocks={stocks}
+            manques={manques}
+            prix={prix}
+            tropBas={tropBas}
+            onQuantite={modifierQuantite}
+            onPrix={modifierPrix}
+            onRetirer={supprimerLigne}
+            onChoisirArticles={() => ouvrirArticles()}
+          />
+          {/*
+            Raccourcis, en bas à gauche : ce qu'on fait au comptoir entre deux
+            tickets. Le ticket en cours ne se perd pas — il vit dans le magasin
+            du point de vente, et le règlement s'encaisse sans quitter l'écran.
+          */}
+          {(peutVoirVentes || peutEncaisserReglement) && (
+            <div className="px-4 py-3 border-t border-neutral-200 flex gap-2" data-testid="raccourcis-pos">
+              {peutVoirVentes && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/ventes')}
+                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-sm font-medium"
+                  title="Le journal des ventes de la journée — le ticket en cours est gardé"
+                  data-testid="raccourci-ventes"
+                >
+                  <CreditCardIcon className="w-4 h-4" /> Ventes
+                </button>
+              )}
+              {peutEncaisserReglement && (
+                <button
+                  type="button"
+                  onClick={() => setModal('reglement')}
+                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-green-50 hover:bg-green-100 text-green-800 text-sm font-medium"
+                  title="Encaisser le versement d'un client en compte, sans quitter la caisse"
+                  data-testid="raccourci-reglement-client"
+                >
+                  <BanknotesIcon className="w-4 h-4" /> Règlement client
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Droite : à qui l'on vend, combien, et comment on règle. */}
@@ -265,15 +347,15 @@ export default function TicketPanel({ ctx, depot, format, peutForcerStock }: Pro
           </div>
 
           <div className="p-4 border-t border-neutral-200 space-y-2">
-            {ligneAZero && <p className="text-center text-xs text-red-700" data-testid="ticket-bloque">{LIGNE_A_ZERO}</p>}
+            {blocage && <p className="text-center text-xs text-red-700" data-testid="ticket-bloque">{blocage}</p>}
             <div className="flex gap-2">
-              <button onClick={() => setModal('paiement')} disabled={!pret} className="flex-1 py-3 bg-green-600 hover:bg-green-700 disabled:bg-neutral-300 text-white font-semibold rounded-lg transition-colors">
+              <button onClick={() => setModal('paiement')} disabled={!encaissable} className="flex-1 py-3 bg-green-600 hover:bg-green-700 disabled:bg-neutral-300 text-white font-semibold rounded-lg transition-colors">
                 ENCAISSER (F11)
               </button>
               {/* La vente qui se règle en espèces, au compte juste, et veut sa facture : un geste. */}
               <button
                 onClick={() => setModal('especes')}
-                disabled={!pret}
+                disabled={!encaissable}
                 title="Encaisse en espèces au compte juste et imprime les factures"
                 className="flex items-center justify-center gap-1.5 px-3 py-3 rounded-lg border-2 border-green-600 text-green-700 hover:bg-green-50 disabled:border-neutral-300 disabled:text-neutral-400 disabled:hover:bg-transparent text-sm font-semibold transition-colors"
                 data-testid="encaisser-especes"
@@ -308,6 +390,7 @@ export default function TicketPanel({ ctx, depot, format, peutForcerStock }: Pro
         />
       )}
       {modal === 'client' && <ClientSelector onClose={() => setModal(null)} />}
+      {modal === 'reglement' && <ReglementClientPos filialeId={ctx.filialeId} caisseId={ctx.caisseId} onClose={() => setModal(null)} />}
       {modal === 'brouillons' && (
         <BrouillonsModal
           brouillons={brouillons}
@@ -324,7 +407,6 @@ export default function TicketPanel({ ctx, depot, format, peutForcerStock }: Pro
           depot={depot}
           format={format}
           livraison={livraison}
-          peutForcerStock={peutForcerStock}
           direct={modal === 'especes'}
           onClose={() => setModal(null)}
           onTerminee={() => { setModal(null); setLivraison(null); }}

@@ -1,8 +1,10 @@
 import type { Transaction } from '@powersync/web';
-import type { ClientRow } from '@quinca/shared-types';
+import type { ClientRow, ImputationReglementClientRow } from '@quinca/shared-types';
 import {
-  calculerSolde, motifNonSupprimableClient, preparerImportClients, TYPES_EN_CAISSE, usagesClient,
-  type Client, type ClientForm, type LigneImportClient, type ReglementForm, type ResultatImportClients, type UsagesClient,
+  calculerSolde, facturesOuvertes, imputationFromRow, motifImputationsInvalides, motifNonSupprimableClient, preparerImportClients,
+  TYPES_EN_CAISSE, usagesClient,
+  type Client, type ClientForm, type FactureClient, type ImputationDemandee, type LigneImportClient, type ReglementForm,
+  type ResultatImportClients, type UsagesClient,
 } from '../../../core/clients';
 import { cleTiers } from '../../../core/commun/importTiers';
 import { arrondirFcfa } from '../../../core/commun/prix';
@@ -41,6 +43,17 @@ export const GROUPES_CLIENTS_QUERY = "SELECT DISTINCT groupe FROM clients WHERE 
 /** Factures (ventes) d'un client, les plus récentes d'abord. */
 export const FACTURES_CLIENT_QUERY = 'SELECT id, numero, date_vente, total_ttc, reste_a_payer, statut, mode_paiement FROM ventes WHERE client_id = ? ORDER BY date_vente DESC';
 
+/** Imputations de tous les versements d'un client (reste dû de ses factures, lettrage, relevé). */
+export const IMPUTATIONS_CLIENT_QUERY = 'SELECT reglement_id, vente_id, montant FROM imputations_reglements_clients WHERE client_id = ?';
+
+/** Factures réglées par un versement, pour son reçu. */
+export const IMPUTATIONS_VERSEMENT_QUERY = `
+  SELECT i.vente_id, i.montant, v.numero, v.date_vente
+  FROM imputations_reglements_clients i
+  LEFT JOIN ventes v ON v.id = i.vente_id
+  WHERE i.reglement_id = ?
+  ORDER BY v.date_vente`;
+
 export interface FiltresVersements {
   clientId?: string | null;
   dateDebut?: string | null;
@@ -58,7 +71,10 @@ export function versementsQuery(filialeId: string | null, filtres: FiltresVersem
   params.push(filtres.limite ?? 500);
   return {
     sql: `SELECT r.*, c.raison_sociale AS client_nom, c.code AS client_code, v.numero AS vente_numero, ca.nom AS caisse_nom,
-                 u.nom AS utilisateur_nom, u.prenom AS utilisateur_prenom
+                 u.nom AS utilisateur_nom, u.prenom AS utilisateur_prenom,
+                 (SELECT group_concat(numero, ', ') FROM (
+                    SELECT vi.numero FROM imputations_reglements_clients i JOIN ventes vi ON vi.id = i.vente_id
+                    WHERE i.reglement_id = r.id ORDER BY vi.date_vente)) AS factures_reglees
           FROM reglements_clients r
           JOIN clients c ON c.id = r.client_id
           LEFT JOIN ventes v ON v.id = r.vente_id
@@ -257,19 +273,45 @@ export class ClientsRepository extends BaseRepository {
    * Encaisse un règlement (créance ou acompte) : pièce de règlement, cumuls du
    * client, et recette en caisse si le mode de paiement passe par la caisse.
    * Tout ou rien.
+   *
+   * `imputations` : les factures que ce versement règle, et de combien. Elles
+   * sont recontrôlées ici contre le compte tel qu'il est au moment d'écrire
+   * (un collègue a pu régler la même facture entre-temps) ; ce qui n'est
+   * imputé nulle part reste une avance.
    */
-  enregistrerReglement(ctx: ContexteReglement, clientId: string, form: ReglementForm, venteId: string | null = null): Promise<string> {
+  enregistrerReglement(
+    ctx: ContexteReglement,
+    clientId: string,
+    form: ReglementForm,
+    venteId: string | null = null,
+    imputations: readonly ImputationDemandee[] = [],
+  ): Promise<string> {
     return this.db.writeTransaction(async (tx) => {
       const client = await tx.get<ClientRow>('SELECT * FROM clients WHERE id = ?', [clientId]);
+      const demandees = imputations.filter((i) => i.montant !== 0);
+      if (demandees.length > 0) {
+        const factures = await tx.getAll<FactureClient>(FACTURES_CLIENT_QUERY, [clientId]);
+        const existantes = (await tx.getAll<ImputationReglementClientRow>(IMPUTATIONS_CLIENT_QUERY, [clientId])).map(imputationFromRow);
+        const motif = motifImputationsInvalides(form.montant, demandees, facturesOuvertes(factures, existantes, client.solde_actuel ?? 0));
+        if (motif) throw new Error(motif);
+      }
       const numero = numeroPiece(await this.prefixePiece(tx, ctx.filialeId, 'reglement_client'));
       const now = this.maintenant();
       const date = form.date_reglement ? new Date(form.date_reglement).toISOString() : now;
+      const reglementId = this.nouvelId();
 
       await tx.execute(
         `INSERT INTO reglements_clients (id, numero, client_id, vente_id, date_reglement, montant, type_reglement, reference, caisse_id, utilisateur_id, filiale_id, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [this.nouvelId(), numero, clientId, venteId, date, form.montant, form.type_reglement, form.reference || null, form.caisse_id, ctx.utilisateurId, ctx.filialeId, now],
+        [reglementId, numero, clientId, venteId, date, form.montant, form.type_reglement, form.reference || null, form.caisse_id, ctx.utilisateurId, ctx.filialeId, now],
       );
+      for (const i of demandees) {
+        await tx.execute(
+          `INSERT INTO imputations_reglements_clients (id, reglement_id, vente_id, client_id, montant, filiale_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [this.nouvelId(), reglementId, i.vente_id, clientId, i.montant, ctx.filialeId, now],
+        );
+      }
 
       const cumulReglements = (client.cumul_reglements ?? 0) + form.montant;
       await this.patch(tx, 'clients', clientId, {

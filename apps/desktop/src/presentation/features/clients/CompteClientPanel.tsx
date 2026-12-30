@@ -13,7 +13,7 @@ import { formaterDate, formaterFcfa, formaterSolde, tonSolde } from '../../hooks
 import ReglementModal from './ReglementModal';
 import { usePermissions } from '../../auth/usePermissions';
 import SelectClient from './SelectClient';
-import { useClient, useFacturesClient, useReglementsClient } from './hooks';
+import { useClient, useFacturesClient, useImputationsClient, useReglementsClient } from './hooks';
 
 interface Props {
   filialeId: string;
@@ -28,11 +28,12 @@ export default function CompteClientPanel({ filialeId, filiale }: Props) {
   const client = useClient(clientId || null);
   const { factures } = useFacturesClient(clientId || null);
   const { reglements } = useReglementsClient(clientId || null);
+  const imputations = useImputationsClient(clientId || null);
   const [dateDebut, setDateDebut] = useState('');
   const [dateFin, setDateFin] = useState('');
   const [modal, setModal] = useState<'reglement' | 'imprimer' | null>(null);
 
-  const releveComplet = useMemo(() => (client ? construireReleveClient(client, factures, reglements) : []), [client, factures, reglements]);
+  const releveComplet = useMemo(() => (client ? construireReleveClient(client, factures, reglements, imputations) : []), [client, factures, reglements, imputations]);
   // La période ne filtre que l'affichage : le solde cumulé reste juste (calculé sur tout l'historique).
   const releve = releveComplet.filter((l, i) => i === 0 || ((!dateDebut || l.date.slice(0, 10) >= dateDebut) && (!dateFin || l.date.slice(0, 10) <= dateFin)));
   const totalFacture = releve.reduce((s, l) => s + l.facture, 0);

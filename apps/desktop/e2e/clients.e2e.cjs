@@ -52,7 +52,8 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
     // Lettrage : les deux avances (30 000 + 25 000) couvrent la vente à crédit de 55 000 − solde initial… ici la vente de 55 000.
     const lettrage = lettrerVersements(await db.getAll('SELECT id, date_reglement, montant, vente_id FROM reglements_clients WHERE client_id = ?', [id]), await db.getAll('SELECT id, date_vente, total_ttc, reste_a_payer, statut FROM ventes WHERE client_id = ?', [id]));
     return { code: c0.code, soldeInitial: c0.solde_actuel, numero, c1, c2: c2.solde_actuel, caisse: caisse.solde_actuel, treso, clientId: id,
-      pro1, stockAvant, pro2, venteId: vente.id, stockApres, c3: c3.solde_actuel, refacturee, nbVentes, lettrage };
+      pro1, stockAvant, pro2, venteId: vente.id, venteNumero: (await db.get('SELECT numero FROM ventes WHERE id = ?', [vente.id])).numero,
+      stockApres, c3: c3.solde_actuel, refacturee, nbVentes, lettrage };
   }, { F: filialeId, U: userId });
 
   verifier(/^CLI-[A-HJ-NP-Z2-9]{6}$/.test(r.code) && r.soldeInitial === 50000, `code auto ${r.code}, solde d'ouverture repris en créance`);
@@ -91,12 +92,12 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   await page.getByRole('button', { name: 'Créer' }).click();
   await page.waitForURL(/#\/clients\/compte\?id=/);
   await page.locator('[data-testid=compte-client-indicateurs]').waitFor();
-  await page.locator('tbody tr', { hasText: 'Solde initial' }).locator('text=20 000 F avoir').waitFor();
-  verifier(true, 'client créé (avance d’ouverture 20 000) puis compte client ouvert : le relevé dit « 20 000 F avoir »');
-  // Le signe ne sert qu'au calcul : à l'écran, un avoir s'écrit en toutes lettres, jamais « −20 000 F ».
+  await page.locator('tbody tr', { hasText: 'Solde initial' }).locator('text=+20 000 F avoir').waitFor();
+  verifier(true, 'client créé (avance d’ouverture 20 000) puis compte client ouvert : le relevé dit « +20 000 F avoir »');
+  // Un solde s'écrit avec son signe, celui de la base, et son sens en toutes lettres.
   const tuilesClient = (await page.textContent('[data-testid=compte-client-indicateurs]')).replace(/[\u202f\u00a0]/g, ' ');
-  verifier(tuilesClient.includes('20 000 F avoir') && !/[-−]\s?\d/.test(tuilesClient),
-    `compte client : solde initial et solde en cours sans signe moins (${tuilesClient.slice(0, 160)})`);
+  verifier(tuilesClient.includes('+20 000 F avoir') && !/-\d/.test(tuilesClient),
+    `compte client : l’avance s’écrit « + », suivie de « avoir » (${tuilesClient.slice(0, 160)})`);
 
   await sousMenu.getByRole('link', { name: 'Répertoire' }).click();
   await page.locator('tbody tr', { hasText: 'Client Test UI' }).waitFor();
@@ -105,13 +106,47 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   await page.locator('#reglement-form select[name=caisse_id]').selectOption({ label: 'Caisse principale' });
   await page.getByRole('button', { name: 'Encaisser', exact: true }).click();
   await page.locator('[aria-live]', { hasText: 'Règlement REG-' }).waitFor();
-  await page.locator('tbody tr', { hasText: 'Client Test UI' }).locator('text=35 000 F avoir').waitFor();
-  verifier(true, 'règlement encaissé via l’UI, solde mis à jour en temps réel (avoir 20 000 + 15 000 = « 35 000 F avoir »)');
+  await page.locator('tbody tr', { hasText: 'Client Test UI' }).locator('text=+35 000 F avoir').waitFor();
+  verifier(true, 'règlement encaissé via l’UI, solde mis à jour en temps réel (avoir 20 000 + 15 000 = « +35 000 F avoir »)');
 
   await page.locator('tbody tr', { hasText: 'SARL KONÉ' }).getByTitle('Fiche client').click();
   await page.getByRole('dialog').locator('td', { hasText: 'CHQ 123' }).waitFor();
   await page.getByRole('dialog').locator('[data-testid=factures-client] tbody tr').first().waitFor();
   verifier(true, 'fiche client : factures et règlements listés');
+  await page.keyboard.press('Escape');
+
+  console.log('Versement imputé sur une facture');
+  // SARL KONÉ doit 50 000 : la vente à crédit de 55 000, moins l'avoir de 5 000.
+  const montantTexte = async (loc) => (await loc.textContent()).replace(/[\u202f\u00a0]/g, ' ');
+  await page.locator('tbody tr', { hasText: 'SARL KONÉ' }).getByTitle('Règlement / approvisionnement').click();
+  const aRegler = page.locator('[data-testid=factures-a-regler]');
+  await aRegler.waitFor();
+  const ligneFacture = aRegler.locator('tbody tr', { hasText: r.venteNumero });
+  verifier((await montantTexte(ligneFacture)).includes('50 000 F'), 'versement : la facture à crédit est proposée avec son reste dû (50 000)');
+  await page.locator('#reglement-form input[name=montant]').fill('60000');
+  await page.getByTestId(`imputer-${r.venteNumero}`).check();
+  const resume = page.getByTestId('resume-imputation');
+  await resume.waitFor();
+  const resume1 = await montantTexte(resume);
+  verifier(resume1.includes('Imputé sur les factures : 50 000 F') && resume1.includes('Reste en avance : 10 000 F'),
+    `répartition automatique bornée au reste dû, le surplus en avance (${resume1})`);
+  await page.getByTestId(`montant-imputation-${r.venteNumero}`).fill('55000');
+  await page.getByTestId('erreur-imputation').waitFor();
+  verifier((await page.getByRole('button', { name: 'Encaisser', exact: true }).isDisabled())
+    && (await montantTexte(page.getByTestId('erreur-imputation'))).includes('ne doit plus que 50 000 F'),
+    'imputation au-delà du reste dû : refusée, « Encaisser » grisé');
+  // Changer le montant refait la répartition (la correction à la main s'efface).
+  await page.locator('#reglement-form input[name=montant]').fill('20000');
+  await page.getByTestId('erreur-imputation').waitFor({ state: 'detached' });
+  verifier((await montantTexte(resume)).includes('Imputé sur les factures : 20 000 F'), 'nouveau montant : la répartition se refait (20 000 sur la facture)');
+  await page.locator('#reglement-form select[name=caisse_id]').selectOption({ label: 'Caisse principale' });
+  await page.getByRole('button', { name: 'Encaisser', exact: true }).click();
+  await page.locator('[aria-live]', { hasText: `Facture réglée : ${r.venteNumero}` }).waitFor();
+  verifier(true, 'versement imputé enregistré : la notification nomme la facture réglée');
+  await page.locator('tbody tr', { hasText: 'SARL KONÉ' }).getByTitle('Fiche client').click();
+  const ligneFiche = page.getByRole('dialog').locator('[data-testid=factures-client] tbody tr', { hasText: r.venteNumero });
+  await ligneFiche.locator('text=30 000 F').waitFor();
+  verifier(true, 'fiche client : le reste à payer de la facture tombe à 30 000 après le versement');
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Imprimer le tableau' }).click();
@@ -131,9 +166,16 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   await page.locator('tbody tr', { hasText: 'Client Test UI' }).first().waitFor({ state: 'detached' });
   await page.locator('tbody tr', { hasText: 'CHQ 123' }).waitFor();
   verifier((await page.locator('tbody tr', { hasText: 'Avance payée' }).count()) === 2, 'versements de SARL KONÉ : 2 avances lettrées');
+  verifier((await page.locator('tbody tr', { hasText: `Facture réglée : ${r.venteNumero}` }).count()) === 1, 'historique : le versement imputé nomme sa facture');
   await page.locator('tbody tr', { hasText: 'CHQ 123' }).getByTitle('Reçu de versement').click();
   await page.locator('#zone-impression .document-titre', { hasText: 'Reçu de versement' }).waitFor();
   verifier(true, 'reçu de versement imprimable');
+  await page.keyboard.press('Escape');
+  await page.locator('tbody tr', { hasText: `Facture réglée : ${r.venteNumero}` }).getByTitle('Reçu de versement').click();
+  const recuFactures = page.locator('#zone-impression [data-testid=recu-factures-reglees]');
+  await recuFactures.waitFor();
+  const recuTexte = (await recuFactures.textContent()).replace(/[\u202f\u00a0]/g, ' ');
+  verifier(recuTexte.includes(r.venteNumero) && recuTexte.includes('20 000 F'), 'reçu du versement imputé : la facture réglée et le montant imputé');
   await page.keyboard.press('Escape');
 
   await sousMenu.getByRole('link', { name: 'Proforma à facture' }).click();
@@ -278,7 +320,7 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   verifier(consignes.includes('Seule') && consignes.includes('Nom'),
     'les consignes disent la seule colonne obligatoire');
   verifier(consignes.includes('Positif') && consignes.includes('Négatif'),
-    'les consignes disent le sens du solde : positif, le client doit ; négatif, il a une avance');
+    'les consignes disent le sens du solde : négatif, le client doit ; positif, il a une avance');
   verifier(consignes.includes('ne modifie jamais') && consignes.includes('ne double aucune créance'),
     'les consignes disent qu’un client déjà au répertoire n’est pas touché');
 
@@ -286,13 +328,14 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   const classeurClients = (() => {
     const feuille = XLSX.utils.aoa_to_sheet([
       ['LISTE DES CLIENTS AU 31/12/2026', null, null, null],
+      // « SOLDE » s'écrit comme à l'écran : `-` le client doit, `+` une avance.
       ['CODE', 'NOM', 'SOLDE', 'DATE SOLDE'],
-      ['IMP-001', 'ETS KOUAME ET FILS', '150 000', '31/12/2026'],
-      [null, 'MADAME ADJOUA', -25000, '31/12/2026'],
+      ['IMP-001', 'ETS KOUAME ET FILS', '-150 000', '31/12/2026'],
+      [null, 'MADAME ADJOUA', 25000, '31/12/2026'],
       // Déjà au répertoire, écrite sans accent et en majuscules : elle doit
       // être reconnue quand même, et sa fiche ne doit pas bouger.
       [null, 'SARL KONE', 999999, null],
-      ['TOTAL', null, 1124999, null],
+      ['TOTAL', null, 874999, null],
     ]);
     const livre = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(livre, feuille, 'Clients');
@@ -315,11 +358,11 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   // Triés par raison sociale : « ETS KOUAME » vient avant « MADAME ADJOUA ».
   const [kouame, adjoua] = repris.r;
   verifier(kouame.solde_initial === 150000 && kouame.solde_actuel === 150000 && kouame.code === 'IMP-001' && kouame.date_effet_solde === '2026-12-31',
-    'import : le solde d’ouverture, son code et sa date d’arrêté sont repris');
-  // Une avance versée se garde en négatif : c'est le client qui a de l'argent
-  // chez nous, et le signe est tout le sens de la ligne.
+    'import : le solde « -150 000 » du fichier est repris en créance, avec son code et sa date d’arrêté');
+  // Une avance écrite « + » dans le fichier se garde en négatif en base : c'est
+  // le client qui a de l'argent chez nous.
   verifier(adjoua.solde_initial === -25000 && adjoua.solde_actuel === -25000 && /^CLI-/.test(adjoua.code),
-    'import : l’avance reste négative, et un code est attribué quand le fichier n’en donne pas');
+    'import : l’avance « +25000 » du fichier est négative en base, et un code est attribué quand le fichier n’en donne pas');
   verifier(repris.connue.solde_initial === 50000,
     'import : la fiche déjà au répertoire est reconnue malgré l’accent, et n’est pas écrasée');
 

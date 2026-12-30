@@ -1,4 +1,5 @@
-import { normaliserEntete, type Cellule } from '../articles';
+import { nombreImport, normaliserEntete, type Cellule } from '../articles';
+import { soldeDepuisSigneEcran } from './solde';
 
 /**
  * Reprise d'un répertoire de tiers depuis un classeur — clients ou
@@ -113,6 +114,28 @@ export function parcourirTiers<C extends string>(
     lecteurs.push(lire);
   }
   return lecteurs;
+}
+
+/**
+ * Solde d'ouverture d'une ligne, au signe de la base (positif : dû).
+ *
+ * Un fichier le porte de deux façons, et l'entête dit laquelle :
+ *   * une colonne **« Solde »** suit le signe de l'écran — `-` ce qui reste
+ *     dû, `+` une avance — et se retourne ici ;
+ *   * une colonne **« Créance », « Dette », « À payer », « Dû »** dit par son
+ *     nom ce qu'elle contient : ce qui reste dû. Un montant positif y est
+ *     une dette, comme sur tout relevé tenu à la main, et se garde tel quel ;
+ *     un négatif, une avance. Retourner celle-là ferait d'un relevé de dettes
+ *     un relevé d'avances.
+ * Quand les deux sont là, c'est « Solde » qui compte.
+ */
+export function soldeOuvertureImport<C extends string>(
+  lire: LecteurLigne<C>,
+  entete: EnteteTiersTrouve<C>,
+  colonnes: { solde: NoInfer<C>; du: NoInfer<C> },
+): number {
+  if (entete.colonnes[colonnes.solde] !== undefined) return soldeDepuisSigneEcran(nombreImport(lire(colonnes.solde)));
+  return nombreImport(lire(colonnes.du));
 }
 
 export interface LigneIgnoree {

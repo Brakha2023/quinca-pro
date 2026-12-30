@@ -9,15 +9,18 @@ import { exporterExcel } from '../../../infrastructure/desktop/exporterExcel';
 import Bouton from '../../components/ui/Bouton';
 import Modal from '../../components/ui/Modal';
 import { useRepository } from '../../hooks/useRepository';
-import { formaterFcfa } from '../../hooks/useFormatage';
+import { formaterSolde } from '../../hooks/useFormatage';
 import { useNotifier } from '../../notifications/useNotifier';
 
-/** Le modèle proposé au téléchargement : les entêtes, et deux clients pour l'exemple. */
+/**
+ * Le modèle proposé au téléchargement : les entêtes, et deux clients pour
+ * l'exemple. « Solde initial » s'y écrit comme à l'écran : `-` le client doit.
+ */
 const MODELE = [
   {
     'Code': 'CLI-001',
     'Nom': 'ETS KOUAME ET FILS',
-    'Solde initial': 150000,
+    'Solde initial': -150000,
     'Date solde': '2026-12-31',
     'Mobile': '07 00 00 00 00',
     'Adresse': 'Yopougon, Rue des Jardins',
@@ -32,7 +35,7 @@ const MODELE = [
   {
     'Code': '',
     'Nom': 'MADAME ADJOUA',
-    'Solde initial': -25000,
+    'Solde initial': 25000,
     'Date solde': '2026-12-31',
     'Mobile': '05 00 00 00 00',
     'Adresse': '',
@@ -60,8 +63,8 @@ function lireFichierExcel(data: ArrayBuffer) {
  *
  * Les consignes sont **lues avant** de choisir le fichier, et non affichées
  * après coup dans un message d'erreur : c'est la seule façon qu'elles servent.
- * Le modèle se télécharge d'ici, déjà rempli de deux exemples — dont un solde
- * négatif, parce que c'est le cas qu'on se demande toujours comment écrire.
+ * Le modèle se télécharge d'ici, déjà rempli de deux exemples — un solde dû et
+ * une avance, parce que c'est le signe qu'on se demande toujours comment écrire.
  */
 export default function ImportClientsModal({ filialeId, onClose }: { filialeId: string; onClose: () => void }) {
   const repository = useRepository(ClientsRepository);
@@ -88,7 +91,7 @@ export default function ImportClientsModal({ filialeId, onClose }: { filialeId: 
       const lignes = lireFichierExcel(await fichier.arrayBuffer());
       const { importes, ignores: rejets, soldeRepris } = await repository.importMany(filialeId, lignes);
       notifier('succes', importes > 0
-        ? `${importes} client(s) repris, ${formaterFcfa(soldeRepris)} de solde d'ouverture.`
+        ? `${importes} client(s) repris, solde d'ouverture ${formaterSolde(soldeRepris, 'client')}.`
         : 'Aucun client repris : tout le fichier a été écarté.');
       if (rejets.length > 0) setIgnores(rejets);
       else if (importes > 0) onClose();
@@ -135,7 +138,8 @@ export default function ImportClientsModal({ filialeId, onClose }: { filialeId: 
             <tbody className="divide-y divide-neutral-100">
               <tr><td className="px-2 py-1"><strong>Nom</strong></td><td className="px-2 py-1">Raison sociale, Client, Désignation</td><td className="px-2 py-1 text-red-600">le fichier est refusé</td></tr>
               <tr><td className="px-2 py-1">Code</td><td className="px-2 py-1">Code client, Référence, N° compte</td><td className="px-2 py-1">un code est attribué</td></tr>
-              <tr><td className="px-2 py-1">Solde initial</td><td className="px-2 py-1">Solde, Créance, Ancien solde, Dû</td><td className="px-2 py-1">zéro</td></tr>
+              <tr><td className="px-2 py-1">Solde initial</td><td className="px-2 py-1">Solde, Solde d’ouverture, Ancien solde</td><td className="px-2 py-1">zéro</td></tr>
+              <tr><td className="px-2 py-1">Créance</td><td className="px-2 py-1">Dû, Reste à payer</td><td className="px-2 py-1">zéro</td></tr>
               <tr><td className="px-2 py-1">Date solde</td><td className="px-2 py-1">Date d’effet, Arrêté au</td><td className="px-2 py-1">vide</td></tr>
               <tr><td className="px-2 py-1">Mobile, Téléphone, Adresse, Ville, Contact, Email, RC, CC, Plafond, Groupe</td><td className="px-2 py-1">—</td><td className="px-2 py-1">vide</td></tr>
             </tbody>
@@ -145,8 +149,16 @@ export default function ImportClientsModal({ filialeId, onClose }: { filialeId: 
         <section>
           <h3 className="font-semibold text-neutral-900">Le solde d’ouverture</h3>
           <ul className="mt-1 list-disc pl-5 space-y-1">
-            <li><strong>Positif</strong> : ce que le client <strong>doit</strong> à la maison (150000).</li>
-            <li><strong>Négatif</strong> : une avance qu’il a versée, à son crédit (−25000).</li>
+            <li>
+              Dans une colonne <strong>« Solde initial »</strong>, le signe est celui de l’écran.
+              <strong> Négatif</strong> : ce que le client <strong>doit</strong> à la maison (-150000).
+              <strong> Positif</strong> : une avance qu’il a versée, à son crédit (25000).
+            </li>
+            <li>
+              Une colonne <strong>« Créance »</strong> ou <strong>« Dû »</strong> dit déjà ce qui est dû : le montant que
+              le client doit s’y écrit sans signe (150000), une avance en négatif. Si le fichier porte les deux colonnes,
+              seule « Solde initial » est lue.
+            </li>
             <li>Écrivez des nombres, pas des formules. « 150 000 », « 150000 F » et « 150.000 » sont lus pareil.</li>
             <li>
               La <strong>date du solde</strong> dit à quel jour le montant est arrêté : jj/mm/aaaa ou une vraie date Excel.

@@ -437,18 +437,25 @@
 
    Rien de tout cela n'entre en jeu quand une pièce est à l'écran : la zone
    d'impression efface alors `#root` entièrement (voir plus haut), et la pièce
-   garde sa propre page. */
+   garde sa propre page.
+
+   **Toutes ces règles visent `#root`, et lui seul.** Les pièces se rendent
+   hors de lui, dans `#zone-impression`, et leur en-tête est une balise
+   `<header>` : la règle qui retirait la barre du haut de l'application,
+   écrite `header { display: none }`, retirait aussi l'en-tête de chaque
+   facture et de chaque document — logo, nom de la maison, numéro de pièce.
+   À l'écran l'aperçu était juste ; seul le papier sortait sans eux. */
 @page ecran-couche { size: A4 landscape; margin: 10mm; }
 @media print {
   #root { page: ecran-couche; zoom: .66; }
-  aside, header, [data-testid^='bandeau-'] { display: none !important; }
-  main { overflow: visible !important; padding: 0 !important; }
-  .h-screen { height: auto !important; }
-  .overflow-hidden, .overflow-y-auto, .overflow-x-auto { overflow: visible !important; }
-  :has(> .tableau) { overflow: visible !important; }
+  #root aside, #root header, #root [data-testid^='bandeau-'] { display: none !important; }
+  #root main { overflow: visible !important; padding: 0 !important; }
+  #root .h-screen { height: auto !important; }
+  #root .overflow-hidden, #root .overflow-y-auto, #root .overflow-x-auto { overflow: visible !important; }
+  #root :has(> .tableau) { overflow: visible !important; }
   /* Un bouton sur une feuille de papier ne sert à personne. */
-  button { display: none !important; }
-  .shadow-sm, .shadow, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl { box-shadow: none !important; }
+  #root button { display: none !important; }
+  #root :is(.shadow-sm, .shadow, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl) { box-shadow: none !important; }
 }
 
 /* Aperçu avant impression : plein écran à l'écran, seul le document à l'impression. */

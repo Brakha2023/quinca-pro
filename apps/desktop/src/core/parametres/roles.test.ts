@@ -174,7 +174,6 @@ describe('ROLES_SYSTEME', () => {
     const caissier = ROLES_SYSTEME.find((r) => r.code === 'role_caissier')!.permissions as readonly string[];
     expect(caissier).toContain('pos.encaisser');
     expect(caissier).not.toContain('ventes.valider');
-    expect(caissier).not.toContain('ventes.forcer_stock');
   });
 
   it('laisse un magasinier tenir le stock sans voir la trésorerie', () => {

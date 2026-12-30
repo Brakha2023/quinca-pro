@@ -22,10 +22,17 @@ interface POSState {
   proforma: { id: string; numero: string } | null;
 
   setClient: (client: Client | null) => void;
+  /**
+   * Relit la fiche du client du ticket (son solde a bougé : un versement), sans
+   * toucher à la remise. Sans effet si le ticket est à un autre client.
+   */
+  actualiserClient: (client: Client) => void;
   setRemise: (montant: number) => void;
 
   ajouterArticle: (article: Article, quantite?: number, prixVip?: boolean) => void;
   modifierQuantite: (articleId: string, quantite: number) => void;
+  /** Le prix TTC de la ligne, tapé au comptoir. Il est jugé au ticket (voir `core/ventes/prixTicket`). */
+  modifierPrix: (articleId: string, prix: number) => void;
   supprimerLigne: (articleId: string) => void;
   viderPanier: () => void;
   /** Remplace le ticket par les lignes d'une proforma (client et remise compris). */
@@ -49,6 +56,8 @@ export const usePOSStore = create<POSState>((set, get) => ({
     remiseAuto: true,
     remise: client ? remiseCommerciale(get().lignes, client.remise_percent) : 0,
   }),
+
+  actualiserClient: (client) => set((s) => (s.client?.id === client.id ? { client } : {})),
 
   setRemise: (montant) => set({ remise: Math.max(Math.round(montant), 0), remiseAuto: false }),
 
@@ -78,6 +87,18 @@ export const usePOSStore = create<POSState>((set, get) => ({
     set((s) => {
       const q = Number.isFinite(quantite) ? Math.max(quantite, 0) : 0;
       const lignes = s.lignes.map((l) => (l.article_id === articleId ? { ...l, quantite: q } : l));
+      return { lignes, remise: s.remiseAuto && s.client ? remiseCommerciale(lignes, s.client.remise_percent) : s.remise };
+    }),
+
+  /*
+   * Le prix tapé est gardé tel quel, même trop bas : la ligne se signale et
+   * bloque l'encaissement, au lieu d'être corrigée dans le dos du caissier.
+   * La remise commerciale suit, puisqu'elle se calcule sur le ticket.
+   */
+  modifierPrix: (articleId, prix) =>
+    set((s) => {
+      const p = Number.isFinite(prix) ? Math.max(prix, 0) : 0;
+      const lignes = s.lignes.map((l) => (l.article_id === articleId ? { ...l, prix_unitaire_ttc: p } : l));
       return { lignes, remise: s.remiseAuto && s.client ? remiseCommerciale(lignes, s.client.remise_percent) : s.remise };
     }),
 
