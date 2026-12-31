@@ -69,7 +69,7 @@
   /* Quand un ticket est présent, seul le ticket est imprimé ; sinon la page courante s'imprime normalement. */
   body:has(#zone-impression) > #root { display: none !important; }
   #zone-impression { display: block; }
-  @page { margin: 4mm; }
+  /* Les marges et le format du papier ne sont pas ici : voir `formatPage.ts`. */
   .ticket { width: 72mm; font: 11px/1.35 "Courier New", monospace; color: #000; }
   .ticket p { margin: 0; }
   .ticket-entete { text-align: center; margin-bottom: 4px; }
@@ -190,6 +190,15 @@
   background: var(--doc-fond); border-radius: var(--doc-rayon); }
 .document .document-arrete > * { display: block; }
 .document .document-arrete strong { font-weight: bold; font-size: 12px; }
+/* Situation du règlement, sur une facture rééditée depuis le compte du
+   tiers : ce qui l'a payée depuis, et ce qui reste dû ce jour. Elle ne
+   remplace pas les chiffres du jour de la pièce, elle les suit. */
+.document .document-situation { margin-top: 8px; border: 1.5px solid var(--doc-encre); border-radius: var(--doc-rayon); padding: 6px 9px; font-size: 10.5px; break-inside: avoid; page-break-inside: avoid; }
+.document .document-situation-titre { margin: 0 0 4px; font-size: 11px; }
+.document .document-situation table { width: 100%; margin: 0; border-collapse: collapse; }
+.document .document-situation th, .document .document-situation td { padding: 2px 5px; border-bottom: 1px solid var(--doc-filet); text-align: left; }
+.document .document-situation .num { text-align: right; white-space: nowrap; }
+.document .document-situation .document-situation-total th, .document .document-situation .document-situation-total td { border-bottom: 0; font-weight: bold; }
 
 /* Bon de transfert entre filiales : deux cachets côte à côte, comme sur le papier. */
 .document .document-cachets { display: flex; gap: 12px; margin-top: 8px; }
@@ -245,23 +254,13 @@
    pages suivantes ne portent aucune identification. */
 .document .document-liste tfoot { display: table-footer-group; }
 .document .document-liste .document-liste-pied { border: 0; border-top: 1px solid var(--doc-encre); padding-top: 3px; font-size: 9px; text-align: center; }
-/* Les marges d'une feuille A4.
-
-   La règle `@page` globale vaut 4 mm, parce qu'elle gouverne aussi le ticket
-   de caisse, qui tient sur 72 mm de rouleau et n'a pas de marge à perdre. Une
-   pièce A4 demande l'inverse : beaucoup d'imprimantes ne savent rien poser à
-   moins de 5 mm du bord, et un tableau qui touche le bord y perd sa dernière
-   colonne. Chaque orientation prend donc sa **page nommée**, à 10 mm.
-
-   Ces 10 mm ne sont pas un chiffre rond pris au hasard : 210 − 20 = 190, la
-   largeur même que l'aperçu donne à la feuille (`.document`), et 297 − 20 =
-   277, celle de la feuille couchée. Ce qui s'affiche à l'écran et ce qui sort
-   de l'imprimante ont ainsi la même largeur, colonne pour colonne. */
-.document { page: a4-portrait; }
-@page a4-portrait { size: A4 portrait; margin: 10mm; }
+/* Les marges d'une feuille A4 — 10 mm, debout comme couchée — et son
+   orientation ne se règlent pas ici mais dans `formatPage.ts`, au moment
+   d'imprimer. **Aucune page nommée** (`page: …`) dans cette feuille : sous
+   Chromium, il suffit d'un nom de page pour que le pied d'un tableau ne se
+   répète plus et parte seul sur une feuille de plus. */
 /* Feuille couchée : une liste trop large en portrait s'imprime en paysage. */
-.document.document-paysage { max-width: 277mm; page: paysage; }
-@page paysage { size: A4 landscape; margin: 10mm; }
+.document.document-paysage { max-width: 277mm; }
 /* Intertitre, quand une feuille porte deux listes (stock dormant, stock actif). */
 .document .document-section { font-size: 12px; font-weight: bold; text-transform: uppercase; border-bottom: 1px solid var(--doc-encre); margin: 10px 0 4px; padding-bottom: 2px; }
 /* Le visa au bas d'un journal : qui signe, et le trait où il signe. Sans le
@@ -300,7 +299,7 @@
 .facture .facture-nom-piece { font: bold 24px/1.1 Arial, Helvetica, sans-serif; letter-spacing: .5px; }
 .facture .facture-numero-piece { font: bold 15px/1.3 Arial, Helvetica, sans-serif; }
 .facture .facture-moment { display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 11px; }
-.facture .facture-mention { border: 2px solid var(--doc-encre); border-radius: var(--doc-rayon); text-align: center; font: bold 13px Arial, sans-serif; letter-spacing: 2px; padding: 5px; margin: 4px 0 0; }
+.facture .facture-mention, .document .document-mention { border: 2px solid var(--doc-encre); border-radius: var(--doc-rayon); text-align: center; font: bold 13px Arial, sans-serif; letter-spacing: 2px; padding: 5px; margin: 4px 0 0; }
 .facture .facture-haut { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 8px 0; }
 .facture .facture-haut-gauche { width: 78mm; display: flex; flex-direction: column; gap: 6px; }
 /* Date, heure, opérateur : trois repères, posés en tuiles plutôt qu'en
@@ -445,9 +444,9 @@
    écrite `header { display: none }`, retirait aussi l'en-tête de chaque
    facture et de chaque document — logo, nom de la maison, numéro de pièce.
    À l'écran l'aperçu était juste ; seul le papier sortait sans eux. */
-@page ecran-couche { size: A4 landscape; margin: 10mm; }
 @media print {
-  #root { page: ecran-couche; zoom: .66; }
+  /* La feuille couchée vient de `formatPage.ts` (format « ecran »). */
+  #root { zoom: .66; }
   #root aside, #root header, #root [data-testid^='bandeau-'] { display: none !important; }
   #root main { overflow: visible !important; padding: 0 !important; }
   #root .h-screen { height: auto !important; }

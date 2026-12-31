@@ -229,6 +229,132 @@ describe('ClientsRepository', () => {
     });
   });
 
+  describe('modifier ou annuler un versement', () => {
+    // Le client doit 200 000 : deux factures à crédit. La caisse part de 100 000.
+    beforeEach(() => {
+      banc.semer('caisses', [{ id: 'caisse-2', code: 'C02', nom: 'Caisse annexe', filiale_id: FILIALE, solde_actuel: 0, est_active: 1 }]);
+      banc.semer('ventes', [
+        { id: 'v-ancienne', numero: 'F-ANC', client_id: CLIENT, filiale_id: FILIALE, statut: 'VALIDEE', date_vente: '2026-10-01T09:00:00.000Z', total_ttc: 120000, reste_a_payer: 120000 },
+        { id: 'v-recente', numero: 'F-REC', client_id: CLIENT, filiale_id: FILIALE, statut: 'VALIDEE', date_vente: '2026-11-01T09:00:00.000Z', total_ttc: 80000, reste_a_payer: 80000 },
+      ]);
+    });
+    const versement = () => banc.ligne<{ id: string; numero: string; montant: number; type_reglement: string; caisse_id: string; reference: string | null;
+      date_reglement: string; modifie_le: string | null; modifie_par: string | null; annule_le: string | null; annule_par: string | null; motif_annulation: string | null }>(
+      'SELECT * FROM reglements_clients')!;
+    const journal = () => banc.lignes<{ type: string; categorie: string; montant: number; caisse_id: string; reference: string; description: string }>(
+      'SELECT * FROM mouvements_tresorerie ORDER BY created_at, rowid');
+    const imputations = () => banc.lignes<{ vente_id: string; montant: number }>('SELECT vente_id, montant FROM imputations_reglements_clients ORDER BY montant DESC');
+    const soldeDe = (id: string) => banc.ligne<{ solde_actuel: number }>('SELECT solde_actuel FROM caisses WHERE id = ?', [id])!.solde_actuel;
+
+    it('modifie le montant sous le même numéro : le compte et la caisse bougent de l’écart', async () => {
+      const numero = await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 50000, date_reglement: '2026-12-20' }));
+      const id = versement().id;
+
+      expect(await depot.modifierReglement({ ...CTX, utilisateurId: 'gerant-1' }, id, reglement({ montant: 5000, date_reglement: '2026-12-20' }))).toBe(numero);
+
+      const v = versement();
+      expect(v).toMatchObject({ numero, montant: 5000, modifie_par: 'gerant-1', annule_le: null });
+      expect(v.modifie_le).not.toBeNull();
+      // Le jour n'a pas changé : l'horodatage d'origine est gardé.
+      expect(v.date_reglement).toBe('2026-12-20T00:00:00.000Z');
+      expect(compte()).toMatchObject({ cumul_reglements: 5000, solde_actuel: 195000 });
+      // La ligne d'origine reste ; l'écart sort, sous le numéro du versement.
+      expect(journal().map((m) => [m.type, m.categorie, m.montant, m.reference])).toEqual([
+        ['RECETTE', 'REGLEMENT_CLIENT', 50000, numero],
+        ['DEPENSE', 'CORRECTION_REGLEMENT_CLIENT', 45000, numero],
+      ]);
+      // Les montants s'écrivent comme à l'écran, l'espace des milliers insécable.
+      expect(journal()[1]!.description).toBe(`Correction du règlement ${numero} : 50\u202f000 F → 5\u202f000 F — Entreprise Kouassi`);
+      expect(solde()).toBe(105000);
+    });
+
+    it('change de caisse : l’ancienne rend l’argent, la nouvelle le reçoit', async () => {
+      await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 50000 }));
+      await depot.modifierReglement(CTX, versement().id, reglement({ montant: 50000, caisse_id: 'caisse-2' }));
+
+      expect(solde()).toBe(100000);
+      expect(soldeDe('caisse-2')).toBe(50000);
+      expect(compte().solde_actuel).toBe(150000);
+    });
+
+    it('une référence corrigée n’écrit rien en caisse', async () => {
+      await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 50000 }));
+      await depot.modifierReglement(CTX, versement().id, reglement({ montant: 50000, reference: 'CHQ 123' }));
+
+      expect(versement().reference).toBe('CHQ 123');
+      expect(journal()).toHaveLength(1);
+      expect(compte().solde_actuel).toBe(150000);
+    });
+
+    it('rechoisit les factures contre le compte sans lui : la facture qu’il soldait reste à sa portée', async () => {
+      await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 120000 }), null, [{ vente_id: 'v-ancienne', montant: 120000 }]);
+      const id = versement().id;
+
+      // Ramené à 100 000, il ne paie plus qu'une partie de F-ANC, et 0 de F-REC.
+      await depot.modifierReglement(CTX, id, reglement({ montant: 100000 }), [{ vente_id: 'v-ancienne', montant: 100000 }]);
+      expect(imputations()).toEqual([{ vente_id: 'v-ancienne', montant: 100000 }]);
+
+      // Les factures changent : F-REC à la place.
+      await depot.modifierReglement(CTX, id, reglement({ montant: 100000 }), [{ vente_id: 'v-recente', montant: 80000 }]);
+      expect(imputations()).toEqual([{ vente_id: 'v-recente', montant: 80000 }]);
+      expect(compte().solde_actuel).toBe(100000);
+    });
+
+    it('refuse, sans rien écrire, une imputation que le nouveau montant ne couvre pas', async () => {
+      await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 120000 }), null, [{ vente_id: 'v-ancienne', montant: 120000 }]);
+      const id = versement().id;
+
+      await expect(depot.modifierReglement(CTX, id, reglement({ montant: 50000 }), [{ vente_id: 'v-ancienne', montant: 120000 }]))
+        .rejects.toThrow(/plus que le versement/);
+      expect(versement().montant).toBe(120000);
+      expect(imputations()).toEqual([{ vente_id: 'v-ancienne', montant: 120000 }]);
+      expect(journal()).toHaveLength(1);
+      expect(compte().solde_actuel).toBe(80000);
+    });
+
+    it('annule : le versement reste, marqué et motivé ; la créance remonte, la facture se rouvre, la caisse rend l’argent', async () => {
+      const numero = await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 120000 }), null, [{ vente_id: 'v-ancienne', montant: 120000 }]);
+      const id = versement().id;
+
+      expect(await depot.annulerReglement({ ...CTX, utilisateurId: 'gerant-1' }, id, '  Saisi sur le mauvais client ')).toBe(numero);
+
+      expect(versement()).toMatchObject({ numero, montant: 120000, annule_par: 'gerant-1', motif_annulation: 'Saisi sur le mauvais client' });
+      expect(versement().annule_le).not.toBeNull();
+      expect(banc.compter('reglements_clients')).toBe(1);
+      expect(imputations()).toEqual([]);
+      expect(compte()).toMatchObject({ cumul_reglements: 0, solde_actuel: 200000 });
+      expect(journal().map((m) => [m.type, m.categorie, m.montant])).toEqual([
+        ['RECETTE', 'REGLEMENT_CLIENT', 120000],
+        ['DEPENSE', 'ANNULATION_REGLEMENT_CLIENT', 120000],
+      ]);
+      expect(journal()[1]!.description).toBe(`Annulation du règlement ${numero} : Saisi sur le mauvais client — Entreprise Kouassi`);
+      expect(solde()).toBe(100000);
+    });
+
+    it('une annulation se motive, et elle est définitive', async () => {
+      await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 50000 }));
+      const id = versement().id;
+
+      await expect(depot.annulerReglement(CTX, id, ' ')).rejects.toThrow(/Dites pourquoi/);
+      expect(versement().annule_le).toBeNull();
+
+      await depot.annulerReglement(CTX, id, 'Doublon');
+      await expect(depot.annulerReglement(CTX, id, 'Encore')).rejects.toThrow(/est annulé : il ne se modifie plus/);
+      await expect(depot.modifierReglement(CTX, id, reglement({ montant: 1000 }))).rejects.toThrow(/est annulé : il ne se modifie plus/);
+      expect(journal()).toHaveLength(2);
+      expect(compte().solde_actuel).toBe(200000);
+    });
+
+    it('le paiement du comptoir ne se corrige pas ici', async () => {
+      await depot.enregistrerReglement(CTX, CLIENT, reglement({ montant: 80000 }), 'v-recente');
+      const id = versement().id;
+
+      await expect(depot.annulerReglement(CTX, id, 'Erreur')).rejects.toThrow(/il se corrige par la vente/);
+      await expect(depot.modifierReglement(CTX, id, reglement({ montant: 1 }))).rejects.toThrow(/il se corrige par la vente/);
+      expect(versement().montant).toBe(80000);
+    });
+  });
+
   describe('écart connu : la caisse n’est projetée que pour les espèces', () => {
     /**
      * Ce que le poste fait, mode par mode. Le serveur, lui, bouge le solde pour

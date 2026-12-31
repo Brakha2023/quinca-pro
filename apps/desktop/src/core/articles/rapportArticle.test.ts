@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MOUVEMENTS_IMPRIMES_SANS_PERIODE,
+  PERIODE_MOUVEMENTS_TOUTE,
   VENTES_VIDES,
   debutPeriode,
   indicateursArticle,
+  libellePeriodeMouvements,
+  mouvementsAImprimer,
+  periodeMouvementsChoisie,
+  periodeMouvementsInversee,
   statutStock,
   totauxStock,
   type StockDepot,
@@ -113,5 +119,30 @@ describe('indicateursArticle', () => {
 describe('debutPeriode', () => {
   it('remonte du nombre de jours demandé', () => {
     expect(debutPeriode(30, new Date('2026-10-12T10:00:00.000Z')).slice(0, 10)).toBe('2026-09-12');
+  });
+});
+
+describe('période des mouvements de la fiche', () => {
+  it('nomme la période selon les bornes posées', () => {
+    expect(libellePeriodeMouvements({ debut: '2026-12-01', fin: '2026-12-31' })).toBe('du 01/12/2026 au 31/12/2026');
+    expect(libellePeriodeMouvements({ debut: '2026-12-01', fin: '' })).toBe('depuis le 01/12/2026');
+    expect(libellePeriodeMouvements({ debut: '', fin: '2026-12-31' })).toBe("jusqu'au 31/12/2026");
+    expect(libellePeriodeMouvements(PERIODE_MOUVEMENTS_TOUTE)).toBe('');
+  });
+
+  it('dit si une période est choisie, et si elle est à l’envers', () => {
+    expect(periodeMouvementsChoisie(PERIODE_MOUVEMENTS_TOUTE)).toBe(false);
+    expect(periodeMouvementsChoisie({ debut: '', fin: '2026-12-31' })).toBe(true);
+    expect(periodeMouvementsInversee({ debut: '2026-12-31', fin: '2026-12-01' })).toBe(true);
+    expect(periodeMouvementsInversee({ debut: '2026-12-01', fin: '2026-12-01' })).toBe(false);
+    // Une seule borne ne peut pas être à l'envers.
+    expect(periodeMouvementsInversee({ debut: '2026-12-31', fin: '' })).toBe(false);
+  });
+
+  it('imprime toute la période choisie, et seulement les derniers sans période', () => {
+    const quarante = Array.from({ length: 40 }, (_, i) => i);
+    // Sans période : l'historique entier sortirait sur des dizaines de feuilles.
+    expect(mouvementsAImprimer(quarante, PERIODE_MOUVEMENTS_TOUTE)).toEqual(quarante.slice(0, MOUVEMENTS_IMPRIMES_SANS_PERIODE));
+    expect(mouvementsAImprimer(quarante, { debut: '2026-01-01', fin: '' })).toHaveLength(40);
   });
 });

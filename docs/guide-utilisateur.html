@@ -1089,7 +1089,7 @@ exactement comme avant la validation.</p>
 <p><span class="chemin-ui">Catalogue</span> tient les articles de la filiale : code, désignation,
 famille, prix de vente, seuils de stock.</p>
 <ul>
-  <li><strong>Détail</strong> d'un article : stock par dépôt, activité commerciale, et <em>Imprimer la fiche</em>.</li>
+  <li><strong>Détail</strong> d'un article : stock par dépôt, activité commerciale, mouvements de stock, et <em>Imprimer la fiche</em>. Les mouvements se lisent par pages de 25 (le nombre par page se change en bas de la liste) et se filtrent par dates — voir l'encadré ci-dessous.</li>
   <li><strong>Modifier les prix de vente</strong> est un droit à part : sans lui, la fiche article montre le prix de vente et le prix VIP sans les laisser changer.</li>
   <li>L'onglet <strong>Dépôts</strong> du catalogue demande la permission <em>Gérer les dépôts</em> ; sans elle, il n'apparaît pas.</li>
   <li><strong>Poids unitaire (tonne)</strong> : un champ facultatif de la fiche, qui fait apparaître le tonnage sur les bons d'entrée et de commande — voir l'encadré ci-dessous.</li>
@@ -1119,6 +1119,28 @@ famille, prix de vente, seuils de stock.</p>
   <strong>d'aujourd'hui</strong> — c'est le poids réel du sac qu'on charge qui intéresse le
   transporteur — là où son code, sa désignation et son unité restent la photo du jour de la
   saisie.</p>
+</div>
+
+<div class="pasapas">
+  <div class="etiquette">Pas à pas — retrouver les mouvements d'un article sur une période</div>
+  <ol>
+    <li>Dans <span class="chemin">Catalogue</span>, cliquez <em>Détail</em> sur la ligne de
+      l'article.</li>
+    <li>Sous <strong>Mouvements de stock</strong>, renseignez <strong>Du</strong> et
+      <strong>Au</strong>. Une seule date suffit : « Du » seul donne tout depuis ce jour, « Au »
+      seul tout jusqu'à ce jour. Les deux jours sont compris en entier.</li>
+    <li>La liste revient en première page et ne garde que la période, rappelée dans son titre. La
+      barre du bas dit combien il y en a (« 1 à 25 sur 34 mouvements ») ; <em>Suivant</em> et les
+      numéros changent de page.</li>
+    <li><em>Tous les mouvements</em> efface la période.</li>
+  </ol>
+</div>
+<div class="note">
+  <span class="titre">Ce que la fiche imprimée reprend</span>
+  <p>Avec une période, <em>Imprimer la fiche</em> sort <strong>tous</strong> les mouvements de la
+  période, pas seulement la page affichée. Sans période, elle garde les <strong>30 derniers</strong>,
+  comme avant : un historique entier sortirait sur des dizaines de feuilles. Le poste garde douze
+  mois d'activité : un mouvement plus ancien ne se retrouve pas ici.</p>
 </div>
 
 <div class="note">
@@ -1347,8 +1369,8 @@ compte d'un fournisseur.</p>
   <tr><td class="chemin">Répertoire</td><td>La liste des clients, avec leur solde.</td></tr>
   <tr><td class="chemin">Nouveau client</td><td>Créer une fiche (code <code>CLI-</code> attribué automatiquement).</td></tr>
   <tr><td class="chemin">Proforma à facture</td><td>Établir un devis, puis le transformer en vente quand le client confirme.</td></tr>
-  <tr><td class="chemin">Compte client</td><td>Le détail d'un compte : ventes, règlements, solde dû.</td></tr>
-  <tr><td class="chemin">Historique des versements</td><td>Tous les règlements reçus, filtrables par période.</td></tr>
+  <tr><td class="chemin">Compte client</td><td>Le détail d'un compte : ventes, règlements, solde dû ; chaque facture avec son état de règlement, à imprimer (§ 8.2.2).</td></tr>
+  <tr><td class="chemin">Historique des versements</td><td>Tous les règlements reçus, filtrables par période ; un versement s'y modifie ou s'y annule (§ 8.2.3).</td></tr>
   <tr><td class="chemin">Relance clients</td><td>Qui doit quoi, depuis combien de temps, et comment le relancer.</td></tr>
 </table>
 
@@ -1434,6 +1456,77 @@ avance.</p>
   un client en avoir ne doit aucune facture.</p>
 </div>
 
+<h4>8.2.2 — Voir et imprimer les factures du compte, réglées ou non</h4>
+<p>Sous le relevé, <span class="chemin-ui">Clients → Compte client</span> liste les
+<strong>factures et règlements</strong> du client, des plus récentes aux plus anciennes. Chaque
+ligne donne le montant de la facture, ce qui est <em>Réglé</em>, le <em>Reste dû</em> (§ 8.2) et son
+<strong>état</strong> : <em>Réglée</em>, <em>Réglée en partie</em>, <em>Non réglée</em> ou
+<em>Annulée</em>. La colonne <em>Réglée par</em> dit d'où vient l'argent :</p>
+<ul>
+  <li><strong>Payé au comptoir</strong> : ce que le client a versé le jour de la vente ;</li>
+  <li><strong>Versement REG-…</strong>, avec sa date : un versement qui a désigné cette facture (§ 8.2.1) ;</li>
+  <li><strong>Avances et versements du compte</strong> : ce qui a été versé sans désigner de facture, et qui paie les plus anciennes d'abord.</li>
+</ul>
+<p>Le menu de la bande permet de n'afficher que les factures <em>À régler</em> ou les
+<em>Réglées</em> ; la période <em>Du / Au</em> du relevé s'applique aussi.
+<em>Imprimer la liste</em> sort cet état des factures tel qu'il est filtré, avec le reste dû
+total.</p>
+<div class="pasapas">
+  <div class="etiquette">Pas à pas — réimprimer une facture réglée après un versement</div>
+  <ol>
+    <li>Dans la liste, cliquez <em>Facture</em> au bout de la ligne.</li>
+    <li>La facture s'ouvre en aperçu, <strong>à l'identique</strong> de celle remise le jour de la vente : mêmes articles, mêmes montants, même <em>Montant payé</em> et même <em>Reste à payer</em> qu'à ce jour-là.</li>
+    <li>Un bandeau en tête dit son état d'aujourd'hui — <strong>FACTURE RÉGLÉE</strong>, <strong>FACTURE RÉGLÉE EN PARTIE</strong> ou <strong>FACTURE NON RÉGLÉE</strong> —, et un cadre <em>Situation du règlement</em>, en bas, liste les paiements reçus depuis, le total réglé et le reste dû à la date d'édition.</li>
+    <li>Cliquez <em>Imprimer</em> dans la barre de l'aperçu, ou <em>Fermer</em> (ou Échap).</li>
+  </ol>
+</div>
+
+<h4>8.2.3 — Modifier ou annuler un versement</h4>
+<p>Un versement saisi avec le mauvais montant, sur la mauvaise caisse ou le mauvais client se
+corrige depuis le relevé de <span class="chemin-ui">Clients → Compte client</span> ou depuis
+<span class="chemin-ui">Clients → Historique des versements</span> : deux boutons au bout de sa
+ligne, <em>Modifier</em> (le crayon) et <em>Annuler</em> (le cercle barré). Ils n'apparaissent
+qu'avec le droit <em>Modifier ou annuler un versement client</em> — le directeur et le gérant
+l'ont, le caissier non (§ 17).</p>
+<div class="pasapas">
+  <div class="etiquette">Pas à pas — modifier un versement</div>
+  <ol>
+    <li>Cliquez le crayon. La fenêtre de règlement s'ouvre sur le versement : montant, date, mode, caisse, référence, et ses factures, cochées avec leurs montants.</li>
+    <li>Corrigez ce qui est faux. Les factures se lisent <strong>sans ce versement</strong> : celle qu'il réglait reste proposée, avec son reste dû d'avant lui. Le <em>Solde après règlement</em> se compte de même.</li>
+    <li>Cliquez <em>Enregistrer la modification</em>.</li>
+  </ol>
+</div>
+<p>Le versement <strong>garde son numéro</strong> et prend les nouvelles valeurs ; le compte du
+client bouge de l'écart. La caisse, elle, n'est jamais réécrite : sa ligne d'origine reste au
+journal, et une ligne <em>Correction de règlement client</em>, datée du jour et portant le numéro
+du versement, la rectifie — une sortie si le versement baisse, une entrée s'il monte. Si la caisse
+change, ou que des espèces deviennent un chèque, deux lignes : l'ancienne caisse rend le montant
+d'origine, la nouvelle reçoit le nouveau. L'ancienne saisie se relit dans
+<span class="chemin-ui">Audit</span>. Le versement porte ensuite la mention <em>modifié</em>.</p>
+<div class="pasapas">
+  <div class="etiquette">Pas à pas — annuler un versement</div>
+  <ol>
+    <li>Cliquez le cercle barré. La fenêtre dit ce que l'annulation va faire : la créance qui remonte, les factures qui redeviennent dues, l'argent qui ressort de la caisse.</li>
+    <li>Écrivez le <strong>motif</strong> — <em>Saisi deux fois</em>, <em>Mauvais client</em>… Sans motif, la confirmation reste grisée.</li>
+    <li>Cliquez <em>Confirmer l'annulation</em>.</li>
+  </ol>
+</div>
+<p>Le versement <strong>n'est pas effacé</strong> : il reste au compte, marqué <em>Annulé</em>,
+avec son motif, la date et qui l'a annulé (au survol du badge). Il ne compte plus : la créance
+remonte de son montant, les factures qu'il réglait redeviennent dues, et la caisse est
+contre-passée par une ligne <em>Annulation de règlement client</em> datée du jour. Au relevé, il
+reste à sa date, barré, suivi d'une ligne <em>Annulation du versement</em> à la date de
+l'annulation, qui le reprend : le solde de chaque jour passé reste celui qu'on a connu. Les totaux
+de l'historique l'écartent.</p>
+<div class="alerte">
+  <span class="titre">Ce qui ne se corrige pas ici</span>
+  <p>Une annulation est <strong>définitive</strong> : un versement annulé ne se modifie plus, ne
+  se rétablit pas. S'il fallait le garder, saisissez un nouveau versement.</p>
+  <p>Le <strong>paiement fait au comptoir avec une vente</strong> n'a pas de boutons : il vit et
+  meurt avec sa vente, et se corrige en annulant la vente (§ 6.1.3). Le serveur refuse lui aussi
+  ces deux corrections.</p>
+</div>
+
 <h3>8.3 — Relancer</h3>
 <p><span class="chemin-ui">Clients → Relance clients</span> classe les impayés par ancienneté.
 Chaque facture y figure avec son <strong>reste dû</strong> (§ 8.2) : une facture réglée par un
@@ -1489,8 +1582,8 @@ un CSV, <strong>soldes d'ouverture compris</strong>.</p>
   <tr><th>Sous-écran</th><th>À quoi il sert</th></tr>
   <tr><td class="chemin">Répertoire</td><td>La liste des fournisseurs et ce qu'on leur doit.</td></tr>
   <tr><td class="chemin">Nouveau fournisseur</td><td>Créer une fiche (code <code>FOU-</code>), avec RC, CC, adresse et contact.</td></tr>
-  <tr><td class="chemin">Compte fournisseur</td><td>Le détail d'un compte : achats, règlements, solde dû.</td></tr>
-  <tr><td class="chemin">Historique des règlements</td><td>Tout ce qui a été payé, filtrable par période.</td></tr>
+  <tr><td class="chemin">Compte fournisseur</td><td>Le détail d'un compte : achats, règlements, solde dû ; chaque facture avec son état de règlement, à imprimer (§ 9.3).</td></tr>
+  <tr><td class="chemin">Historique des règlements</td><td>Tout ce qui a été payé, filtrable par période ; un règlement s'y modifie ou s'y annule (§ 9.4).</td></tr>
   <tr><td class="chemin">Bons de commande</td><td>Passer une commande, la suivre, la réceptionner.</td></tr>
   <tr><td class="chemin">Relance fournisseur</td><td>Les commandes en retard et le courrier de relance.</td></tr>
 </table>
@@ -1555,6 +1648,33 @@ pour le détail.</p>
 (« Dette », « À payer », voir l'encadré ci-dessus), ainsi que l'<strong>interlocuteur</strong>, la <strong>banque</strong> et
 le <strong>compte bancaire</strong>.</p>
 
+<h3>9.3 — Les factures du fournisseur, réglées ou non</h3>
+<p><span class="chemin-ui">Fournisseurs → Compte fournisseur</span> liste sous le relevé les
+<strong>factures et règlements</strong>, comme chez les clients (§ 8.2.2). Une facture, c'est la
+marchandise <strong>reçue</strong> — un achat, ou la réception d'un bon : un bon pas encore livré
+n'y figure pas. Elle est payée par les <strong>règlements qui la désignent</strong> (le champ
+<em>Achat concerné</em> de la fenêtre de règlement), puis par les <strong>acomptes et règlements
+globaux</strong>, qui paient les plus anciennes d'abord. La colonne <em>Reste dû</em> dit ce qui
+reste à payer ; la liste se filtre et s'imprime de la même façon, et le bouton
+<em>Facture</em> réimprime la facture d'achat avec son état et sa situation du règlement.</p>
+
+<h3>9.4 — Modifier ou annuler un règlement fournisseur</h3>
+<p>Comme un versement client (§ 8.2.3), un règlement fournisseur se corrige depuis le relevé de
+<span class="chemin-ui">Fournisseurs → Compte fournisseur</span> ou depuis
+<span class="chemin-ui">Fournisseurs → Historique des règlements</span>, avec le droit
+<em>Modifier ou annuler un règlement fournisseur</em>.</p>
+<ul>
+  <li><strong>Modifier</strong> : le règlement garde son numéro et sa date ; montant, mode, caisse,
+  référence et <em>Achat concerné</em> se corrigent. Le bon qu'il payait reste proposé, avec son
+  reste d'avant lui. La dette bouge de l'écart, le reste à payer des bons suit, et la caisse est
+  rectifiée par une ligne <em>Correction de règlement fournisseur</em> : payé 50 000 de trop, les
+  50 000 rentrent en caisse.</li>
+  <li><strong>Annuler</strong>, motif obligatoire : le règlement reste au compte, marqué
+  <em>Annulé</em> ; la dette remonte, le bon qu'il payait redevient dû, et l'argent revient en
+  caisse par une ligne <em>Annulation de règlement fournisseur</em>. Au relevé, il reste à sa date,
+  barré, suivi de son annulation. Définitif.</li>
+</ul>
+
 <!-- ============ 10. TRÉSORERIE ============ -->
 <h2><span class="num">10.</span>Trésorerie</h2>
 <p class="chapeau">Les caisses de la filiale, et tout ce qui y entre et en sort.</p>
@@ -1580,6 +1700,26 @@ retenu ; le journal d'une caisse s'exporte aussi en classeur.</p>
 <p>Ouvrir, renommer ou fermer une caisse (<em>Nouvelle caisse</em>, et le crayon de chaque ligne)
 demande la permission <em>Gérer les caisses</em>. La liste et ses impressions restent ouvertes à qui
 consulte la trésorerie.</p>
+<div class="pasapas">
+  <div class="etiquette">Pas à pas — ouvrir une caisse qui contient déjà de l'argent</div>
+  <ol>
+    <li>Dans <span class="chemin">Trésorerie → Liste des caisses</span>, cliquez
+      <em>Nouvelle caisse</em>.</li>
+    <li>Donnez son <strong>code</strong> (C04) et son <strong>nom</strong> (Caisse annexe), et si
+      besoin son responsable.</li>
+    <li>Dans <strong>Solde initial</strong>, tapez ce que la caisse contient aujourd'hui, par
+      exemple <em>75 000</em>. Laissez vide pour une caisse qui part de zéro.</li>
+    <li><em>Créer</em>. La caisse paraît dans la liste avec ce solde ; son journal s'ouvre sur une
+      ligne <em>Solde initial</em>, à la date et au nom de celui qui l'a créée.</li>
+  </ol>
+</div>
+<div class="note">
+  <span class="titre">Le solde initial ne se saisit qu'une fois</span>
+  <p>En modification (le crayon), la fenêtre rappelle le solde actuel mais ne le laisse pas
+  retaper : un solde corrigé à la main effacerait ce qui l'explique. Pour remettre la caisse
+  d'accord avec ce qu'elle contient, passez une <em>Entrée en caisse</em> (apport de fonds) ou un
+  <em>Retrait</em> : l'écart reste au journal, daté et expliqué.</p>
+</div>
 <div class="note">
   <span class="titre">Deux colonnes qui ne disent pas la même chose</span>
   <p>Sur une période passée, le <strong>solde du jour</strong> et le <strong>solde de clôture</strong>
@@ -2004,8 +2144,8 @@ sont réunis au § 2.6.</p>
   <tr><td class="chemin">Ventes</td><td>Journal des ventes A4 avec récapitulatif de caisse et visa</td></tr>
   <tr><td class="chemin">Catalogue</td><td>Liste des articles · Fiche article</td></tr>
   <tr><td class="chemin">Stock</td><td>État du stock · Liste de commande · Bons d'entrée, de sortie, de transfert (deux cachets)</td></tr>
-  <tr><td class="chemin">Clients</td><td>Facture proforma · Reçu de règlement · Relevé de compte · Lettre de relance</td></tr>
-  <tr><td class="chemin">Fournisseurs</td><td>Bon de commande · Facture d'achat · Relevé de compte</td></tr>
+  <tr><td class="chemin">Clients</td><td>Facture proforma · Reçu de règlement · Relevé de compte · État des factures · Facture avec sa situation du règlement · Lettre de relance</td></tr>
+  <tr><td class="chemin">Fournisseurs</td><td>Bon de commande · Facture d'achat · Relevé de compte · État des factures · Facture d'achat avec sa situation du règlement</td></tr>
   <tr><td class="chemin">Trésorerie</td><td>État des caisses · Journal de caisse · Reçus de mouvement · Bordereau de transfert de fonds (deux cachets)</td></tr>
   <tr><td class="chemin">Employés</td><td>Bulletins de paie · Feuille d'émargement</td></tr>
   <tr><td class="chemin">Paramètres</td><td>Tableau des droits · Liste des comptes (deux visas)</td></tr>
@@ -2018,6 +2158,9 @@ tenir debout sur une A4, elle se met <strong>en travers</strong> toute seule —
 situation des comptes clients, du suivi de stock ou du rapport des marges. Les pièces étroites
 (reçus, factures, bons) restent debout. Rien à régler : l'aperçu vous montre la feuille telle
 qu'elle sortira.</p>
+<p>Une liste qui court sur plusieurs feuilles reprend ses entêtes de colonnes en haut de chacune,
+et porte en bas de chacune sa ligne d'identification — le nom de la liste, l'établissement, la
+date d'édition : une feuille égarée se reclasse sans peine.</p>
 <p class="note"><strong>Et la page que je lis ?</strong> L'impression et l'export ne tiennent pas
 compte de la pagination : ils sortent <strong>toute</strong> la liste du périmètre filtré, même si
 l'écran n'en montrait que cinquante lignes.</p>
@@ -2167,7 +2310,7 @@ compris. Windows demande où enregistrer le fichier — ce n'est pas un téléch
   <tr><td class="chemin">Superadministrateur</td><td>Toutes filiales</td><td>Tout, y compris la définition des rôles. Seul à créer les comptes et les établissements. Compte d'administration, pas de travail quotidien.</td></tr>
   <tr><td class="chemin">Directeur général</td><td>Toutes filiales</td><td>Tout, <strong>sauf</strong> définir les rôles et créer comptes ou établissements. Il affecte les rôles et désactive les comptes, sauf ceux des superadministrateurs.</td></tr>
   <tr><td class="chemin">Gérant de filiale</td><td>Sa filiale</td><td>Toute l'exploitation de sa filiale, sans les paramètres.</td></tr>
-  <tr><td class="chemin">Caissier</td><td>Sa filiale</td><td>Encaisser, consulter ventes, catalogue et stock, tenir les clients et leurs règlements, voir la caisse, saisir une recette ou une dépense. D'origine, ni remise, ni validation, ni annulation de vente.</td></tr>
+  <tr><td class="chemin">Caissier</td><td>Sa filiale</td><td>Encaisser, consulter ventes, catalogue et stock, tenir les clients et leurs règlements, voir la caisse, saisir une recette ou une dépense. D'origine, ni remise, ni validation, ni annulation de vente, ni correction d'un versement.</td></tr>
   <tr><td class="chemin">Magasinier</td><td>Sa filiale</td><td>Articles et stock de bout en bout, transferts, production, livraisons, consultation fournisseurs.</td></tr>
 </table>
 
@@ -2178,8 +2321,8 @@ compris. Windows demande où enregistrer le fichier — ce n'est pas un téléch
   <tr><td class="chemin">Ventes et caisse</td><td>Encaisser au point de vente · Consulter les ventes · Valider une vente en attente · Annuler une vente validée · Accorder une remise</td></tr>
   <tr><td class="chemin">Catalogue</td><td>Consulter le catalogue · Créer et modifier les articles · Modifier les prix de vente</td></tr>
   <tr><td class="chemin">Stock</td><td>Consulter les stocks · Enregistrer une entrée · Enregistrer une sortie · Saisir un inventaire · Transférer entre dépôts · Transférer entre filiales · Enregistrer une production · Gérer les dépôts</td></tr>
-  <tr><td class="chemin">Clients</td><td>Consulter · Créer et modifier · Encaisser un règlement · Établir une facture proforma</td></tr>
-  <tr><td class="chemin">Fournisseurs</td><td>Consulter · Créer et modifier · Passer et réceptionner une commande · Payer un fournisseur</td></tr>
+  <tr><td class="chemin">Clients</td><td>Consulter · Créer et modifier · Encaisser un règlement · <strong>Modifier ou annuler un versement</strong> · Établir une facture proforma</td></tr>
+  <tr><td class="chemin">Fournisseurs</td><td>Consulter · Créer et modifier · Passer et réceptionner une commande · Payer un fournisseur · <strong>Modifier ou annuler un règlement</strong></td></tr>
   <tr><td class="chemin">Trésorerie</td><td>Consulter les caisses et les journaux · Saisir une recette ou une dépense · <strong>Approuver une dépense engagée</strong> · Gérer les caisses · Transférer des fonds entre filiales</td></tr>
   <tr><td class="chemin">Livraisons</td><td>Consulter · Préparer et suivre</td></tr>
   <tr><td class="chemin">Personnel</td><td>Consulter · Créer et modifier les fiches · Pointer les présences · Établir et payer les salaires</td></tr>

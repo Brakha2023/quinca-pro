@@ -276,6 +276,19 @@ session ont été prouvés ainsi ; sans cela on corrige une intuition.
   (`document-bloc` + `document-bloc-titre`, `document-champs`,
   `document-reference`, `document-cachets`, `document-arrete`,
   `document-pied`, `document-visa`). Un changement d'allure se fait là.
+- **Aucune page nommée** (`page: …`) dans la feuille de style. Sous Chromium
+  (donc WebView2), un seul nom de page suffit pour que le `tfoot` ne soit plus
+  répété au bas des feuilles et parte seul sur une feuille de plus — essayé le
+  31 décembre 2026 : nom sur `html`, sur le tableau, nom sans règle,
+  `break-before: avoid`, rien ne le contourne. La règle `@page` unique, sans
+  nom, est posée par `components/print/formatPage.ts` juste avant chaque
+  impression (`imprimerQuandPret`, et `beforeprint` pour Ctrl+P), d'après la
+  zone d'impression : `ticket` (4 mm, papier de l'imprimante), `a4-portrait`,
+  `a4-paysage` (une `.document-paysage` suffit), `ecran` (pas de zone : A4
+  couchée). `index.css` n'a plus de `@page`. En e2e, `page.pdf()` ne déclenche
+  pas `beforeprint` : passer par `feuillesImprimees` (`e2e/browser.cjs`), qui
+  l'envoie et rend le nombre de feuilles et leur sens. Le rendu sur un vrai
+  poste Windows (WebView2, boîte d'impression) **n'est pas vérifié**.
 - **Deux teintes de bandeau, un seul sens** : *gris* sur les pièces de travail
   qu'on classe et qu'on annote, *noir* sur la **facture**, la seule pièce qui
   parte chez le client. Ne pas noircir une liste.
@@ -429,6 +442,70 @@ dans les 43 fichiers d'écran.
   `soldeOuvertureImport` (`core/commun/importTiers.ts`). Une colonne d'import
   nommée « Créance », « Dû », « Dette », « À payer » n'est **pas** retournée :
   un positif y reste une dette. Décision de l'utilisateur, 30 décembre 2026.
+- **Un règlement ne s'efface pas : il se modifie sous son numéro, ou il
+  s'annule** (migration `20261231000000_corriger_reglements`, décisions de
+  l'utilisateur du 31 décembre 2026). Vaut pour `reglements_clients` et
+  `reglements_fournisseurs`, logique commune dans
+  `core/commun/correctionReglement.ts`.
+  * **Modifier** : la pièce garde son numéro et prend les nouvelles valeurs ;
+    l'ancienne ne se relit qu'au journal d'audit (`modifie_le`,
+    `modifie_par`). La caisse **n'est jamais réécrite** : sa ligne d'origine
+    reste, `ecrituresCorrectionReglement` ajoute l'écart (même caisse, même
+    nature espèces/banque) ou deux lignes — reprise de l'ancien, nouvelle
+    saisie — quand la caisse ou la nature change, pour que chacune garde sa
+    projection (`sansProjection`). Catégories réservées
+    `CORRECTION_REGLEMENT_CLIENT` / `_FOURNISSEUR`.
+  * **Annuler** : motif exigé (CHECK serveur + `annulationReglementSchema`) ;
+    la pièce reste, marquée (`annule_le`, `annule_par`,
+    `motif_annulation`), et **ne compte plus nulle part** — cumuls serveur,
+    lettrage, état des factures, totaux, activité du pilotage, outils de
+    cumuls. Ses imputations sont effacées (la facture redevient due) ; chez le
+    fournisseur, `deltasPayeCommandes` rend le payé du bon. Une ligne
+    `ANNULATION_REGLEMENT_*` en sens inverse, datée du jour. Au relevé : la
+    ligne d'origine barrée à sa date (`etat: 'ANNULE'`) **et** une ligne
+    d'annulation à la date de l'annulation (`etat: 'ANNULATION'`, montant
+    négatif) — le solde de chaque jour passé reste celui qu'on a connu.
+    Définitif.
+  * Un montant **négatif** est impossible (`check (montant > 0)`) : c'est
+    pourquoi l'annulation est un état, pas une pièce de contre-passation.
+  * **Pas d'`updated_at`** sur ces deux tables : `BaseRepository.patch` ne
+    s'y emploie pas (il en ajoute un) — `UPDATE` direct.
+  * Refusés ici **et** par le serveur (`proteger_reglement`, `23514`, mots
+    identiques — `motifNonCorrigeable`) : modifier une pièce annulée ;
+    annuler ou changer le montant d'un paiement de comptoir (`vente_id`), qui
+    vit et meurt avec sa vente. `estCorrigeable` décide si l'écran montre les
+    gestes.
+  * En modification, le versement client se lit contre le compte **sans
+    lui** (`facturesOuvertesSansVersement`) : sinon la facture qu'il réglait
+    paraît payée, par lui-même. Le bon d'un règlement fournisseur reste
+    proposé, son reste augmenté de l'ancien montant.
+  * Droits `clients.corriger_reglement` / `fournisseurs.corriger_reglement` :
+    directeur et gérant (rôles livrés, par la migration), pas le caissier.
+  * Les cumuls serveur suivaient seulement INSERT et DELETE des règlements ;
+    ils suivent maintenant UPDATE (delta, changement de tiers compris).
+- **Le solde initial d'une caisse est une ligne de journal**, jamais un
+  chiffre écrit sur la caisse (demande de l'utilisateur du 31 décembre 2026).
+  `createCaisse` insère la caisse à zéro puis, dans la même transaction, une
+  `RECETTE` catégorie `SOLDE_INITIAL` (réservée, `CATEGORIE_SOLDE_INITIAL`),
+  référence = code de la caisse, signée de l'utilisateur. Raison : le serveur
+  remet à zéro le `solde_actuel` envoyé à l'INSERT et ignore celui des UPDATE
+  (`ignorer_cumuls_envoyes`), puis l'additionne depuis le journal
+  (`cumuler_mouvement_tresorerie`) — un solde posé sur la caisse aurait été
+  vu sur ce poste seul. Aucune migration. Le champ n'existe qu'à la création
+  (`caisseFormSchema.solde_initial`, entier ≥ 0, défaut 0 ; `updateCaisse`
+  l'ignore) ; après, le solde ne bouge que par des opérations. Vérifié sur la
+  base jetable (`sql/90_essais_solde_initial_caisse.sql`, cinq contrôles).
+- **Les mouvements de la fiche article** (Catalogue → Détail, demande du
+  31 décembre 2026) : période à deux bornes facultatives
+  (`PeriodeMouvements`, vide = tout), lecture entière jusqu'à
+  `PLAFOND_MOUVEMENTS_FICHE` (2 000) puis pages découpées à l'écran
+  (`usePagination(…, 25)` — troisième argument `tailleInitiale`, ajouté pour
+  les listes logées dans une fenêtre). Les jours se bornent à l'heure locale
+  convertie en UTC (`mouvementsQuery` : `debut` / `fin`) ; `bonsStockQuery`
+  et `TransfertsStockRepository` bornent encore en `…Z`, exact seulement à
+  UTC+0 — sans effet en Côte d'Ivoire, non aligné. La fiche **imprimée** prend
+  toute la période choisie, ou les 30 derniers sans période
+  (`mouvementsAImprimer`).
 - **Les permissions** : « un droit qu'on n'aurait aucune raison de retirer n'a
   pas à être une permission ». Le catalogue vit dans
   `core/parametres/permissions.ts`, pas dans un CHECK Postgres : ajouter une
@@ -1035,6 +1112,49 @@ sinon maison mère —, `IDENTITE_ENSEIGNE_QUERY` + `identiteMenu` pour le nom
 commercial, la raison sociale et la forme juridique ; plus rien d'écrit en
 dur dans `MainLayout.tsx`).
 
+**Fait le 31 décembre 2026, dans aucun installeur** (CHANGELOG : « Prochain
+installeur — non encore produit ») : les factures du compte client et du
+compte fournisseur avec leur état de règlement, imprimables en liste et une à
+une avec leur situation. Calcul : `core/commun/etatFactures.ts`
+(`repartirDetteCompte` — la règle du reste dû, que `restesDusFactures` appelle
+désormais —, `statutReglement`, `avecPartDuCompte`), puis
+`etatFacturesClient` (`core/clients/etatFactures.ts`) et
+`etatFacturesFournisseur` (`core/fournisseurs/etatFactures.ts`, facture =
+`total_recu_ttc > 0`). Écran : `components/compte/FacturesCompte.tsx`, commun
+aux deux comptes ; réédition : `FactureClientImprimable` (la facture de vente
+via `proprietesFactureVente`, partagée avec `VenteDetailsModal`) et
+`FactureAchatImprimable` avec `etat`, toutes deux suivies de
+`SituationReglement`. `ApercuImpression` est l'aperçu générique ;
+`DocumentImprimable` n'en est plus qu'un habillage. Au passage, payer un bon
+en le désignant compte son reste sur `total_recu_ttc` (c'était `total_ttc`).
+**Au prochain build** : monter la version, dater la section du CHANGELOG,
+mettre à jour l'encadré « Nouveau en … » du guide (le HTML décrit déjà la
+fonction, § 8.2.2 et 9.3) et seulement alors régénérer le PDF — celui de
+`dist-windows/` accompagne l'installeur 1.5.0, qui ne l'a pas. Le même jour,
+le pied des listes A4 qui partait seul sur une feuille de plus, dans tous les
+menus : plus de page nommée, le format du papier est choisi à l'impression
+par `formatPage.ts` (voir « Impression »).
+
+Toujours le 31 décembre, dans aucun installeur : **modifier ou annuler un
+versement client, un règlement fournisseur** (règle au § 7). Serveur :
+`20261231000000_corriger_reglements.sql`, **à appliquer avant de déployer les
+postes**. Éprouvée sur le Postgres jetable (même méthode que les comptes,
+§ 7 quater) : toutes les migrations, la graine, puis celle-ci deux fois ;
+30 assertions SQL (refus, cumuls à la modification, à l'annulation, au
+changement de tiers, droits des rôles livrés, outil `verifier_cumuls` à zéro
+écart) et 5 mutations qui tombent chacune (déclencheur de cumul sans UPDATE,
+garde de l'annulé, garde du comptoir, annulation ignorée au cumul, droit donné
+au caissier). Poste : `ClientsRepository` / `FournisseursRepository`
+`.modifierReglement` / `.annulerReglement` (bancs d'essai), écran
+`ReglementModal` et `ReglementFournisseurModal` en mode modification,
+`components/compte/AnnulerReglementModal.tsx` et `CorrectionReglement.tsx`
+(boutons, badge « Annulé » / « modifié ») communs aux deux, branchés au relevé
+et à l'historique de chaque menu. Une caisse ou un bon ne se pose qu'**une fois
+sa liste chargée** — posé d'avance, le `<select>` montrait « — Choisir — »
+pour une valeur que le formulaire croyait choisie (trouvé par l'e2e). Le
+scénario `parametres.e2e` compte les permissions en dur, exprès : 45 au
+catalogue, 44 au directeur.
+
 1.4.0 (23 novembre), la version précédente : l'argent ne bouge qu'à un geste nommé — la caisse reçoit à la
 validation de journée, elle paie à l'approbation d'une dépense —, rien ne
 s'efface (toute correction se contre-passe et se lit), chaque total du tableau
@@ -1058,6 +1178,11 @@ pagination de vingt écrans, impression reprise de bout en bout.
    **`20261228400000`** (retrait de `ventes.forcer_stock`, facultative), et
    **`20261230000000`** (imputations des versements clients, ajoutée le
    30 décembre — sans elle, un versement imputé est refusé et mis de côté).
+   **`20261231000000`** (modifier ou annuler un règlement, ajoutée le
+   31 décembre, pour le prochain installeur — sans elle, l'envoi d'une
+   correction porte des colonnes inconnues (`42703`) : il est réessayé, et
+   bloque la file d'envoi du poste derrière lui, jusqu'à ce qu'elle soit
+   appliquée ; le bandeau du schéma le signale).
    **`supabase/sync-streams.yaml` doit être redéployé dans PowerSync** (il
    porte aussi `imputations_reglements_clients` depuis le 30 décembre) :
    l'utilisateur ne l'a pas confirmé, le lui demander. Sans le flux, un

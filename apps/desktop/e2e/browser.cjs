@@ -104,4 +104,20 @@ function verifier(condition, message) {
   console.log(`  ✓ ${message}`);
 }
 
-module.exports = { ouvrirNavigateur, simulerSession, verifier, BASE_URL };
+/**
+ * Ce qui sortirait de l'imprimante : le nombre de feuilles et leur sens.
+ *
+ * L'application pose son format de papier juste avant d'imprimer, sur
+ * `beforeprint` (voir `formatPage.ts`) ; `page.pdf()` ne déclenche pas cet
+ * événement, on l'envoie donc soi-même. `preferCSSPageSize` : le PDF prend la
+ * feuille que la page demande, A4 debout ou couchée, et non un format imposé.
+ */
+async function feuillesImprimees(page) {
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  const pdf = (await page.pdf({ printBackground: true, preferCSSPageSize: true })).toString('latin1');
+  const pages = (pdf.match(/\/Type\s*\/Page[^s]/g) || []).length;
+  const [, largeur, hauteur] = pdf.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/) || [];
+  return { pages, paysage: Number(largeur) > Number(hauteur) };
+}
+
+module.exports = { ouvrirNavigateur, simulerSession, verifier, feuillesImprimees, BASE_URL };

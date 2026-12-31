@@ -1,12 +1,16 @@
 import type { Transaction } from '@powersync/web';
-import type { ArticleRow, CommandeFournisseurRow, FournisseurRow, LigneCommandeFournisseurRow } from '@quinca/shared-types';
+import type { ArticleRow, CommandeFournisseurRow, FournisseurRow, LigneCommandeFournisseurRow, ReglementFournisseurRow } from '@quinca/shared-types';
 import { TYPES_EN_CAISSE } from '../../../core/clients';
+import {
+  ecritureAnnulationReglement, ecrituresCorrectionReglement, motifAnnulationValide, motifNonCorrigeable, type EcritureCorrection,
+} from '../../../core/commun/correctionReglement';
+import { CATEGORIE_ANNULATION_REGLEMENT_FOURNISSEUR, CATEGORIE_CORRECTION_REGLEMENT_FOURNISSEUR } from '../../../core/tresorerie';
 import { genererCodeTiers } from '../../../core/commun/numerotation';
 import { numeroPiece } from '../../desktop/identitePoste';
 import { cleTiers } from '../../../core/commun/importTiers';
 import { arrondirFcfa, arrondirMontant } from '../../../core/commun/prix';
 import {
-  calculerDette, ligneCommandeFromRow, motifNonSupprimableFournisseur, preparerImportFournisseurs,
+  calculerDette, deltasPayeCommandes, ligneCommandeFromRow, motifNonSupprimableFournisseur, preparerImportFournisseurs, reglementFournisseurFromRow,
   statutApresReception, totalLigneCommande, totauxAchat, totauxCommande, usagesFournisseur, valoriserReception,
   type Achat, type BonCommande, type Fournisseur, type FournisseurForm, type LigneImportFournisseur,
   type Reception, type ReglementFournisseurForm, type ResultatImportFournisseurs, type UsagesFournisseur,
@@ -404,11 +408,7 @@ export class FournisseursRepository extends BaseRepository {
         [this.nouvelId(), numero, fournisseurId, commandeId, now, form.montant, form.type_reglement, form.reference || null, form.caisse_id, ctx.utilisateurId, ctx.filialeId, now],
       );
       await this.mouvementerDette(tx, fournisseurId, 0, form.montant);
-      if (commandeId) {
-        const c = await tx.get<CommandeFournisseurRow>('SELECT * FROM commandes_fournisseurs WHERE id = ?', [commandeId]);
-        const paye = (c.montant_paye ?? 0) + form.montant;
-        await this.patch(tx, 'commandes_fournisseurs', commandeId, { montant_paye: paye, reste_a_payer: Math.max((c.total_ttc ?? 0) - paye, 0) });
-      }
+      if (commandeId) await this.ajusterPayeCommande(tx, commandeId, form.montant);
       /*
        * `sansProjection` hors espèces et mobile money : **écart connu, à
        * trancher**. Le serveur bouge le solde pour toute ligne portant un
@@ -426,6 +426,85 @@ export class FournisseursRepository extends BaseRepository {
         sansProjection: !TYPES_EN_CAISSE.has(form.type_reglement),
       });
       return numero;
+    });
+  }
+
+  /**
+   * Modifie un règlement : il garde son numéro et prend les nouvelles valeurs
+   * — montant, mode, caisse, référence, bon désigné. Tout ou rien. La dette
+   * bouge de l'écart, le payé des bons suit (`deltasPayeCommandes`), et la
+   * caisse est rectifiée par des lignes de correction datées du jour : sa
+   * ligne d'origine reste (`ecrituresCorrectionReglement`).
+   */
+  modifierReglement(ctx: ContexteFournisseur, reglementId: string, form: ReglementFournisseurForm): Promise<string> {
+    return this.db.writeTransaction(async (tx) => {
+      const r = reglementFournisseurFromRow(await tx.get<ReglementFournisseurRow>('SELECT * FROM reglements_fournisseurs WHERE id = ?', [reglementId]));
+      const refus = motifNonCorrigeable(r);
+      if (refus) throw new Error(refus);
+      const f = await tx.get<FournisseurRow>('SELECT * FROM fournisseurs WHERE id = ?', [r.fournisseur_id]);
+      const commandeId = form.commande_id || null;
+      await tx.execute(
+        `UPDATE reglements_fournisseurs
+            SET montant = ?, type_reglement = ?, reference = ?, caisse_id = ?, commande_id = ?, modifie_le = ?, modifie_par = ?
+          WHERE id = ?`,
+        [form.montant, form.type_reglement, form.reference || null, form.caisse_id, commandeId, this.maintenant(), ctx.utilisateurId, reglementId],
+      );
+      if (form.montant !== r.montant) await this.mouvementerDette(tx, r.fournisseur_id, 0, form.montant - r.montant);
+      for (const [id, delta] of deltasPayeCommandes(r, { commande_id: commandeId, montant: form.montant })) await this.ajusterPayeCommande(tx, id, delta);
+      for (const e of ecrituresCorrectionReglement('DEPENSE', r.numero, r, form)) {
+        await this.rectifierCaisse(tx, ctx, CATEGORIE_CORRECTION_REGLEMENT_FOURNISSEUR, r.numero, e, f.raison_sociale);
+      }
+      return r.numero;
+    });
+  }
+
+  /**
+   * Annule un règlement. Il reste au compte, marqué annulé, avec son motif,
+   * qui et quand ; il ne compte plus : la dette remonte de son montant, le bon
+   * qu'il payait redevient dû d'autant, et la caisse récupère l'argent par une
+   * ligne d'entrée. Définitif.
+   */
+  async annulerReglement(ctx: ContexteFournisseur, reglementId: string, motifSaisi: string): Promise<string> {
+    const motif = motifAnnulationValide(motifSaisi);
+    return this.db.writeTransaction(async (tx) => {
+      const r = reglementFournisseurFromRow(await tx.get<ReglementFournisseurRow>('SELECT * FROM reglements_fournisseurs WHERE id = ?', [reglementId]));
+      const refus = motifNonCorrigeable(r);
+      if (refus) throw new Error(refus);
+      const f = await tx.get<FournisseurRow>('SELECT * FROM fournisseurs WHERE id = ?', [r.fournisseur_id]);
+      await tx.execute(
+        'UPDATE reglements_fournisseurs SET annule_le = ?, annule_par = ?, motif_annulation = ? WHERE id = ?',
+        [this.maintenant(), ctx.utilisateurId, motif, reglementId],
+      );
+      await this.mouvementerDette(tx, r.fournisseur_id, 0, -r.montant);
+      for (const [id, delta] of deltasPayeCommandes(r, null)) await this.ajusterPayeCommande(tx, id, delta);
+      await this.rectifierCaisse(tx, ctx, CATEGORIE_ANNULATION_REGLEMENT_FOURNISSEUR, r.numero, ecritureAnnulationReglement('DEPENSE', r.numero, r, motif), f.raison_sociale);
+      return r.numero;
+    });
+  }
+
+  /**
+   * Le payé d'un bon après un règlement de `delta` (négatif : un règlement
+   * retiré). Le reste se compte sur ce qui a été **reçu**, comme à la
+   * réception : un bon livré à moitié et payé pour sa moitié ne doit plus rien.
+   */
+  private async ajusterPayeCommande(tx: Transaction, commandeId: string, delta: number): Promise<void> {
+    const c = await tx.get<CommandeFournisseurRow>('SELECT * FROM commandes_fournisseurs WHERE id = ?', [commandeId]);
+    const paye = Math.max(arrondirMontant((c.montant_paye ?? 0) + delta), 0);
+    await this.patch(tx, 'commandes_fournisseurs', commandeId, { montant_paye: paye, reste_a_payer: Math.max((c.total_recu_ttc ?? 0) - paye, 0) });
+  }
+
+  /** Une ligne de correction au journal de caisse, sous le numéro du règlement. */
+  private rectifierCaisse(tx: Transaction, ctx: ContexteFournisseur, categorie: string, numero: string, e: EcritureCorrection, fournisseur: string | null): Promise<void> {
+    return this.journaliserCaisse(tx, {
+      caisseId: e.caisseId,
+      sens: e.sens,
+      categorie,
+      montant: e.montant,
+      description: `${e.description} — ${fournisseur ?? ''}`.replace(/ — $/, ''),
+      reference: numero,
+      utilisateurId: ctx.utilisateurId,
+      filialeId: ctx.filialeId,
+      sansProjection: !TYPES_EN_CAISSE.has(e.type_reglement),
     });
   }
 

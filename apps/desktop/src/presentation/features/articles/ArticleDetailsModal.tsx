@@ -4,12 +4,22 @@ import type { TypeMouvementStock } from '@quinca/shared-types';
 import {
   LIBELLES_STATUT_STOCK,
   PERIODES_FICHE,
+  PERIODE_MOUVEMENTS_TOUTE,
+  PLAFOND_MOUVEMENTS_FICHE,
   debutPeriode,
   indicateursArticle,
+  libellePeriodeMouvements,
+  mouvementsAImprimer,
+  periodeMouvementsChoisie,
+  periodeMouvementsInversee,
   type PeriodeFiche,
+  type PeriodeMouvements,
   type StatutStock,
 } from '../../../core/articles';
 import Bouton from '../../components/ui/Bouton';
+import { controleInlineClass } from '../../components/ui/FormField';
+import Pagination from '../../components/ui/Pagination';
+import { usePagination } from '../../hooks/usePagination';
 import { LIBELLES_MOUVEMENT, SENS_MOUVEMENT } from '../../../core/stock';
 import Modal from '../../components/ui/Modal';
 import { formaterDate, formaterFcfa } from '../../hooks/useFormatage';
@@ -54,7 +64,15 @@ export default function ArticleDetailsModal({ filialeId, articleId, filiale, onC
   const debutAnnee = useMemo(() => debutPeriode(365), []);
   const { ventes } = useVentesArticle(articleId, debut);
   const ventesMensuelles = useVentesMensuellesArticle(articleId, debutAnnee);
-  const { mouvements } = useMouvementsArticle(filialeId, articleId);
+  // Les mouvements ont leur propre période, indépendante de celle de
+  // l'activité commerciale : on y cherche un bon précis, une date d'inventaire.
+  const [periodeMvt, setPeriodeMvt] = useState<PeriodeMouvements>(PERIODE_MOUVEMENTS_TOUTE);
+  const { mouvements, isLoading: chargementMvt } = useMouvementsArticle(filialeId, articleId, periodeMvt);
+  // Vingt-cinq par page : la liste vit dans une fenêtre, sous le stock et les ventes.
+  const pages = usePagination(mouvements.length, [articleId, periodeMvt.debut, periodeMvt.fin], 25);
+  const mouvementsAffiches = pages.trancher(mouvements);
+  const periodeMvtChoisie = periodeMouvementsChoisie(periodeMvt);
+  const libellePeriodeMvt = libellePeriodeMouvements(periodeMvt);
 
   if (!article) return null;
   const familleNom = (article.famille_id && famillesParId.get(article.famille_id)?.nom) || '—';
@@ -139,16 +157,48 @@ export default function ArticleDetailsModal({ filialeId, articleId, filiale, onC
           </section>
 
           <section>
-            <h4 className="text-sm font-semibold text-neutral-800 mb-2">Derniers mouvements ({mouvements.length})</h4>
+            <div className="flex items-end justify-between gap-3 mb-2 flex-wrap">
+              <h4 className="text-sm font-semibold text-neutral-800">
+                Mouvements de stock{libellePeriodeMvt ? ` ${libellePeriodeMvt}` : ''}
+              </h4>
+              <div className="flex items-end gap-2 flex-wrap">
+                <label className="text-sm">
+                  <span className="block text-xs font-medium text-neutral-700 mb-1">Du</span>
+                  <input
+                    type="date" value={periodeMvt.debut} max={periodeMvt.fin || undefined}
+                    onChange={(e) => setPeriodeMvt((p) => ({ ...p, debut: e.target.value }))}
+                    className={controleInlineClass} data-testid="mouvements-debut"
+                  />
+                </label>
+                <label className="text-sm">
+                  <span className="block text-xs font-medium text-neutral-700 mb-1">Au</span>
+                  <input
+                    type="date" value={periodeMvt.fin} min={periodeMvt.debut || undefined}
+                    onChange={(e) => setPeriodeMvt((p) => ({ ...p, fin: e.target.value }))}
+                    className={controleInlineClass} data-testid="mouvements-fin"
+                  />
+                </label>
+                {periodeMvtChoisie && (
+                  <button type="button" onClick={() => setPeriodeMvt(PERIODE_MOUVEMENTS_TOUTE)} className="px-3 py-2 text-sm text-primary-700 hover:bg-primary-50 rounded-lg" data-testid="mouvements-toute-periode">
+                    Tous les mouvements
+                  </button>
+                )}
+              </div>
+            </div>
+            {periodeMouvementsInversee(periodeMvt) && (
+              <p className="text-xs text-orange-700 mb-2" data-testid="mouvements-periode-inversee">La date de début est après la date de fin : aucun mouvement ne peut y tenir.</p>
+            )}
             {mouvements.length === 0 ? (
-              <p className="text-sm text-neutral-400">Aucun mouvement enregistré.</p>
+              <p className="text-sm text-neutral-400" data-testid="mouvements-article-vide">
+                {chargementMvt ? 'Chargement…' : periodeMvtChoisie ? 'Aucun mouvement sur cette période.' : 'Aucun mouvement enregistré.'}
+              </p>
             ) : (
               <table className="tableau text-sm" data-testid="mouvements-article">
                 <thead className="bg-neutral-50 text-xs uppercase text-neutral-600">
                   <tr><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Nature</th><th className="px-3 py-2 text-left">Dépôt</th><th className="px-3 py-2 text-right">Qté</th><th className="px-3 py-2 text-right">Après</th><th className="px-3 py-2 text-left">Référence</th></tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
-                  {mouvements.map((m) => {
+                  {mouvementsAffiches.map((m) => {
                     const type = (m.type ?? 'AJUSTEMENT') as TypeMouvementStock;
                     const entree = SENS_MOUVEMENT[type] >= 0;
                     return (
@@ -164,6 +214,9 @@ export default function ArticleDetailsModal({ filialeId, articleId, filiale, onC
                   })}
                 </tbody>
               </table>
+            )}
+            {mouvements.length > 0 && (
+              <Pagination etat={pages} nom="mouvement" plafond={PLAFOND_MOUVEMENTS_FICHE} data-testid="pagination-mouvements-article" />
             )}
           </section>
         </div>
@@ -182,7 +235,8 @@ export default function ArticleDetailsModal({ filialeId, articleId, filiale, onC
           indicateurs={indicateurs}
           ventes={ventes}
           ventesMensuelles={ventesMensuelles}
-          mouvements={mouvements}
+          mouvements={mouvementsAImprimer(mouvements, periodeMvt)}
+          periodeMouvements={libellePeriodeMvt}
           periode={libellePeriode}
           onClose={() => setVue(null)}
         />

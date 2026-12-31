@@ -15,6 +15,19 @@ export type ColumnType = 'text' | 'integer' | 'real';
 
 const COMMUNES_HORODATAGE = { created_at: 'text', updated_at: 'text' } as const;
 
+/**
+ * Un règlement (client ou fournisseur) se modifie ou s'annule (migration
+ * `corriger_reglements`). Annulé, il reste au compte mais ne compte plus ;
+ * modifié, il garde son numéro et dit qui l'a touché en dernier.
+ */
+const CORRECTION_REGLEMENT = {
+  annule_le: 'text',
+  annule_par: 'text',
+  motif_annulation: 'text',
+  modifie_le: 'text',
+  modifie_par: 'text',
+} as const;
+
 export const TABLES = {
   filiales: {
     code: 'text',
@@ -419,6 +432,7 @@ export const TABLES = {
     utilisateur_id: 'text',
     filiale_id: 'text',
     created_at: 'text',
+    ...CORRECTION_REGLEMENT,
   },
   /**
    * Part d'un versement client affectée à une facture (migration
@@ -507,6 +521,7 @@ export const TABLES = {
     utilisateur_id: 'text',
     filiale_id: 'text',
     created_at: 'text',
+    ...CORRECTION_REGLEMENT,
   },
   /**
    * Catégories de recette ou de dépense ajoutées par la filiale. Les

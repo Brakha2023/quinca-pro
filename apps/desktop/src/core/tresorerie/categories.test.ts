@@ -37,6 +37,9 @@ describe('motifCategorieRefusee', () => {
   it('refuse un code que les modules métier produisent', () => {
     // Un règlement client naît d'une pièce ; le nommer à la main brouillerait le journal.
     expect(motifCategorieRefusee('Règlement client', [])).toMatch(/réservé/);
+    // Le solde initial n'entre qu'à la création d'une caisse : en faire une
+    // catégorie de guichet mêlerait au journal de faux « soldes initiaux ».
+    expect(motifCategorieRefusee('Solde initial', [])).toMatch(/réservé/);
   });
 
   it('refuse une catégorie intégrée et renvoie à la liste', () => {

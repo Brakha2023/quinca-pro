@@ -133,3 +133,54 @@ export function debutPeriode(jours: number, reference: Date = new Date()): strin
   debut.setDate(debut.getDate() - jours);
   return debut.toISOString();
 }
+
+/**
+ * Les mouvements de la fiche article : une période choisie à la main, deux
+ * bornes facultatives (`AAAA-MM-JJ`, vide = pas de borne).
+ *
+ * Sans borne, la fiche montre tout ce que le poste détient, du plus récent au
+ * plus ancien — c'est ce qu'on vient y lire d'abord. La liste se lit en
+ * entier puis se découpe en pages à l'écran (`core/commun/pagination`) : le
+ * total reste connu, et changer de page ne relance pas la requête.
+ */
+export interface PeriodeMouvements {
+  debut: string;
+  fin: string;
+}
+
+export const PERIODE_MOUVEMENTS_TOUTE: PeriodeMouvements = { debut: '', fin: '' };
+
+/**
+ * Plafond de lecture. Le poste ne garde que la fenêtre d'historique (douze
+ * mois) ; même un ciment vendu cent fois par jour y tient rarement plus. S'il
+ * est atteint, la barre de pagination le dit.
+ */
+export const PLAFOND_MOUVEMENTS_FICHE = 2000;
+
+/**
+ * Sans période choisie, la fiche **imprimée** garde les trente derniers
+ * mouvements, comme avant : un historique entier sortirait sur des dizaines
+ * de feuilles. Avec une période, elle imprime toute la période.
+ */
+export const MOUVEMENTS_IMPRIMES_SANS_PERIODE = 30;
+
+export const periodeMouvementsChoisie = (p: PeriodeMouvements): boolean => Boolean(p.debut || p.fin);
+
+/** Début après la fin : la liste serait vide sans qu'on comprenne pourquoi. */
+export const periodeMouvementsInversee = (p: PeriodeMouvements): boolean => Boolean(p.debut && p.fin && p.debut > p.fin);
+
+/** `2026-12-01` → `01/12/2026`, sans passer par un `Date` (aucun décalage horaire possible). */
+const jourFr = (jour: string): string => jour.split('-').reverse().join('/');
+
+/** « du 01/12/2026 au 31/12/2026 », « depuis le 01/12/2026 », « jusqu'au 31/12/2026 », ou vide. */
+export function libellePeriodeMouvements(p: PeriodeMouvements): string {
+  if (p.debut && p.fin) return `du ${jourFr(p.debut)} au ${jourFr(p.fin)}`;
+  if (p.debut) return `depuis le ${jourFr(p.debut)}`;
+  if (p.fin) return `jusqu'au ${jourFr(p.fin)}`;
+  return '';
+}
+
+/** Ce que la fiche imprimée reprend des mouvements affichés (voir `MOUVEMENTS_IMPRIMES_SANS_PERIODE`). */
+export function mouvementsAImprimer<T>(mouvements: readonly T[], p: PeriodeMouvements): T[] {
+  return periodeMouvementsChoisie(p) ? [...mouvements] : mouvements.slice(0, MOUVEMENTS_IMPRIMES_SANS_PERIODE);
+}

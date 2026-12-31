@@ -95,6 +95,16 @@ export function ventesQuery(filialeId: string | null, filtres: FiltresVentes = {
   };
 }
 
+/** Une vente, noms joints, pour en rééditer la facture hors de la liste des ventes (compte client). */
+export const VENTE_VUE_QUERY = `
+  SELECT v.*, c.raison_sociale AS client_nom, ca.nom AS caisse_nom, u.nom AS utilisateur_nom, u.prenom AS utilisateur_prenom,
+         (SELECT COUNT(*) FROM lignes_vente l WHERE l.vente_id = v.id) AS nombre_lignes
+  FROM ventes v
+  LEFT JOIN clients c ON c.id = v.client_id
+  LEFT JOIN caisses ca ON ca.id = v.caisse_id
+  LEFT JOIN utilisateurs u ON u.id = v.utilisateur_id
+  WHERE v.id = ?`;
+
 export const LIGNES_VENTE_QUERY = 'SELECT * FROM lignes_vente WHERE vente_id = ? ORDER BY code_article';
 
 /**

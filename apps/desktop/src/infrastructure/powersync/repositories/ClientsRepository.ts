@@ -1,13 +1,18 @@
 import type { Transaction } from '@powersync/web';
-import type { ClientRow, ImputationReglementClientRow } from '@quinca/shared-types';
+import type { ClientRow, ImputationReglementClientRow, ReglementClientRow } from '@quinca/shared-types';
 import {
-  calculerSolde, facturesOuvertes, imputationFromRow, motifImputationsInvalides, motifNonSupprimableClient, preparerImportClients,
-  TYPES_EN_CAISSE, usagesClient,
+  calculerSolde, facturesOuvertes, facturesOuvertesSansVersement, imputationFromRow, motifImputationsInvalides, motifNonSupprimableClient,
+  preparerImportClients, reglementFromRow, TYPES_EN_CAISSE, usagesClient,
   type Client, type ClientForm, type FactureClient, type ImputationDemandee, type LigneImportClient, type ReglementForm,
   type ResultatImportClients, type UsagesClient,
 } from '../../../core/clients';
+import {
+  dateReglementCorrigee, ecritureAnnulationReglement, ecrituresCorrectionReglement, motifAnnulationValide, motifNonCorrigeable,
+  type EcritureCorrection,
+} from '../../../core/commun/correctionReglement';
+import { CATEGORIE_ANNULATION_REGLEMENT_CLIENT, CATEGORIE_CORRECTION_REGLEMENT_CLIENT } from '../../../core/tresorerie';
 import { cleTiers } from '../../../core/commun/importTiers';
-import { arrondirFcfa } from '../../../core/commun/prix';
+import { arrondirFcfa, arrondirMontant } from '../../../core/commun/prix';
 import { genererCodeTiers } from '../../../core/commun/numerotation';
 import { numeroPiece } from '../../desktop/identitePoste';
 import { usagesClientServeur } from '../../supabase/usagesTiers';
@@ -72,6 +77,7 @@ export function versementsQuery(filialeId: string | null, filtres: FiltresVersem
   return {
     sql: `SELECT r.*, c.raison_sociale AS client_nom, c.code AS client_code, v.numero AS vente_numero, ca.nom AS caisse_nom,
                  u.nom AS utilisateur_nom, u.prenom AS utilisateur_prenom,
+                 trim(coalesce(ua.prenom, '') || ' ' || coalesce(ua.nom, '')) AS annule_par_nom,
                  (SELECT group_concat(numero, ', ') FROM (
                     SELECT vi.numero FROM imputations_reglements_clients i JOIN ventes vi ON vi.id = i.vente_id
                     WHERE i.reglement_id = r.id ORDER BY vi.date_vente)) AS factures_reglees
@@ -80,6 +86,7 @@ export function versementsQuery(filialeId: string | null, filtres: FiltresVersem
           LEFT JOIN ventes v ON v.id = r.vente_id
           LEFT JOIN caisses ca ON ca.id = r.caisse_id
           LEFT JOIN utilisateurs u ON u.id = r.utilisateur_id
+          LEFT JOIN utilisateurs ua ON ua.id = r.annule_par
           WHERE ${conditions.join(' AND ')}
           ORDER BY r.date_reglement DESC LIMIT ?`,
     params,
@@ -111,6 +118,13 @@ export const USAGES_CLIENT_QUERY = `
          (SELECT COUNT(*) FROM proformas          WHERE client_id = ?) AS devis,
          (SELECT COUNT(*) FROM livraisons         WHERE client_id = ?) AS livraisons,
          (SELECT COUNT(*) FROM ventes_brouillons  WHERE client_id = ?) AS brouillons`;
+
+/** Les mêmes factures, pour les mêmes montants : rien à réécrire. */
+function memesImputations(avant: ReadonlyArray<{ vente_id: string; montant: number }>, apres: readonly ImputationDemandee[]): boolean {
+  if (avant.length !== apres.length) return false;
+  const parFacture = new Map(avant.map((i) => [i.vente_id, i.montant]));
+  return apres.every((i) => parFacture.get(i.vente_id) === i.montant);
+}
 
 /** Ce qu'il faut connaître d'un client pour décider de son effacement. */
 export type ClientASupprimer = Pick<Client, 'id' | 'code' | 'raison_sociale' | 'solde_initial' | 'cumul_factures' | 'cumul_reglements'>;
@@ -305,26 +319,128 @@ export class ClientsRepository extends BaseRepository {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [reglementId, numero, clientId, venteId, date, form.montant, form.type_reglement, form.reference || null, form.caisse_id, ctx.utilisateurId, ctx.filialeId, now],
       );
-      for (const i of demandees) {
-        await tx.execute(
-          `INSERT INTO imputations_reglements_clients (id, reglement_id, vente_id, client_id, montant, filiale_id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [this.nouvelId(), reglementId, i.vente_id, clientId, i.montant, ctx.filialeId, now],
-        );
-      }
+      for (const i of demandees) await this.imputer(tx, ctx, reglementId, clientId, i, now);
 
-      const cumulReglements = (client.cumul_reglements ?? 0) + form.montant;
-      await this.patch(tx, 'clients', clientId, {
-        cumul_reglements: cumulReglements,
-        solde_actuel: calculerSolde({
-          solde_initial: client.solde_initial ?? 0,
-          cumul_factures: client.cumul_factures ?? 0,
-          cumul_reglements: cumulReglements,
-        }),
-      });
-
+      await this.mouvementerCompte(tx, client, form.montant);
       await this.encaisser(tx, ctx, form, numero, `Règlement client ${client.raison_sociale ?? ''}`.trim());
       return numero;
+    });
+  }
+
+  /**
+   * Modifie un versement : il garde son numéro et prend les nouvelles valeurs
+   * — montant, mode, caisse, date, référence, factures réglées. Tout ou rien.
+   *
+   * Le compte du client bouge de l'écart. La caisse ne s'efface pas : sa
+   * ligne d'origine reste, et des lignes de correction datées du jour la
+   * rectifient (`ecrituresCorrectionReglement`). Les factures se rechoisissent
+   * contre le compte **sans ce versement** — sinon celle qu'il réglait
+   * paraîtrait déjà payée, par lui-même. Ses imputations ne sont réécrites
+   * que si elles changent : le journal d'audit n'a pas à noter ce qui n'a pas
+   * bougé.
+   */
+  modifierReglement(
+    ctx: ContexteReglement,
+    reglementId: string,
+    form: ReglementForm,
+    imputations: readonly ImputationDemandee[] = [],
+  ): Promise<string> {
+    return this.db.writeTransaction(async (tx) => {
+      const r = reglementFromRow(await tx.get<ReglementClientRow>('SELECT * FROM reglements_clients WHERE id = ?', [reglementId]));
+      const refus = motifNonCorrigeable(r);
+      if (refus) throw new Error(refus);
+      const client = await tx.get<ClientRow>('SELECT * FROM clients WHERE id = ?', [r.client_id]);
+      const existantes = (await tx.getAll<ImputationReglementClientRow>(IMPUTATIONS_CLIENT_QUERY, [r.client_id])).map(imputationFromRow);
+      const demandees = imputations.filter((i) => i.montant !== 0);
+      if (demandees.length > 0) {
+        const factures = await tx.getAll<FactureClient>(FACTURES_CLIENT_QUERY, [r.client_id]);
+        const motif = motifImputationsInvalides(form.montant, demandees, facturesOuvertesSansVersement(factures, existantes, client.solde_actuel ?? 0, r));
+        if (motif) throw new Error(motif);
+      }
+
+      const now = this.maintenant();
+      await tx.execute(
+        `UPDATE reglements_clients
+            SET date_reglement = ?, montant = ?, type_reglement = ?, reference = ?, caisse_id = ?, modifie_le = ?, modifie_par = ?
+          WHERE id = ?`,
+        [dateReglementCorrigee(r.date_reglement, form.date_reglement), form.montant, form.type_reglement, form.reference || null,
+          form.caisse_id, now, ctx.utilisateurId, reglementId],
+      );
+      const avant = existantes.filter((i) => i.reglement_id === reglementId);
+      if (!memesImputations(avant, demandees)) {
+        await tx.execute('DELETE FROM imputations_reglements_clients WHERE reglement_id = ?', [reglementId]);
+        for (const i of demandees) await this.imputer(tx, ctx, reglementId, r.client_id, i, now);
+      }
+
+      await this.mouvementerCompte(tx, client, form.montant - r.montant);
+      const ecritures = ecrituresCorrectionReglement('RECETTE', r.numero, r, form);
+      for (const e of ecritures) await this.rectifierCaisse(tx, ctx, CATEGORIE_CORRECTION_REGLEMENT_CLIENT, r.numero, e, client.raison_sociale);
+      return r.numero;
+    });
+  }
+
+  /**
+   * Annule un versement. Il reste au compte, marqué annulé, avec son motif,
+   * qui et quand ; il ne compte plus : la créance remonte de son montant, les
+   * factures qu'il réglait redeviennent dues (ses imputations sont effacées),
+   * et la caisse rend l'argent par une ligne de sortie. Définitif.
+   */
+  async annulerReglement(ctx: ContexteReglement, reglementId: string, motifSaisi: string): Promise<string> {
+    const motif = motifAnnulationValide(motifSaisi);
+    return this.db.writeTransaction(async (tx) => {
+      const r = reglementFromRow(await tx.get<ReglementClientRow>('SELECT * FROM reglements_clients WHERE id = ?', [reglementId]));
+      const refus = motifNonCorrigeable(r);
+      if (refus) throw new Error(refus);
+      const client = await tx.get<ClientRow>('SELECT * FROM clients WHERE id = ?', [r.client_id]);
+      await tx.execute(
+        'UPDATE reglements_clients SET annule_le = ?, annule_par = ?, motif_annulation = ? WHERE id = ?',
+        [this.maintenant(), ctx.utilisateurId, motif, reglementId],
+      );
+      await tx.execute('DELETE FROM imputations_reglements_clients WHERE reglement_id = ?', [reglementId]);
+      await this.mouvementerCompte(tx, client, -r.montant);
+      await this.rectifierCaisse(tx, ctx, CATEGORIE_ANNULATION_REGLEMENT_CLIENT, r.numero, ecritureAnnulationReglement('RECETTE', r.numero, r, motif), client.raison_sociale);
+      return r.numero;
+    });
+  }
+
+  private async imputer(tx: Transaction, ctx: ContexteReglement, reglementId: string, clientId: string, i: ImputationDemandee, now: string): Promise<void> {
+    await tx.execute(
+      `INSERT INTO imputations_reglements_clients (id, reglement_id, vente_id, client_id, montant, filiale_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [this.nouvelId(), reglementId, i.vente_id, clientId, i.montant, ctx.filialeId, now],
+    );
+  }
+
+  /**
+   * Le compte du client après un règlement de `delta` (négatif : un règlement
+   * retiré). Le poste projette ; le serveur recalcule de son côté à partir des
+   * pièces (`cumuler_reglement_client`) et ignore ces colonnes.
+   */
+  private async mouvementerCompte(tx: Transaction, client: ClientRow, delta: number): Promise<void> {
+    if (delta === 0) return;
+    const cumulReglements = arrondirMontant((client.cumul_reglements ?? 0) + delta);
+    await this.patch(tx, 'clients', client.id, {
+      cumul_reglements: cumulReglements,
+      solde_actuel: calculerSolde({
+        solde_initial: client.solde_initial ?? 0,
+        cumul_factures: client.cumul_factures ?? 0,
+        cumul_reglements: cumulReglements,
+      }),
+    });
+  }
+
+  /** Une ligne de correction au journal de caisse, sous le numéro du versement. */
+  private rectifierCaisse(tx: Transaction, ctx: ContexteReglement, categorie: string, numero: string, e: EcritureCorrection, client: string | null): Promise<void> {
+    return this.journaliserCaisse(tx, {
+      caisseId: e.caisseId,
+      sens: e.sens,
+      categorie,
+      montant: e.montant,
+      description: `${e.description} — ${client ?? ''}`.replace(/ — $/, ''),
+      reference: numero,
+      utilisateurId: ctx.utilisateurId,
+      filialeId: ctx.filialeId,
+      sansProjection: !TYPES_EN_CAISSE.has(e.type_reglement),
     });
   }
 

@@ -7,7 +7,11 @@ import Carte from '../../components/ui/Carte';
 import Indicateur from '../../components/ui/Indicateur';
 import Pagination from '../../components/ui/Pagination';
 import { usePagination } from '../../hooks/usePagination';
-import { LIBELLES_TYPE_REGLEMENT, designationVersement, lettrerVersements, type FactureClient, type VersementLettre } from '../../../core/clients';
+import { LIBELLES_TYPE_REGLEMENT, designationVersement, lettrerVersements, reglementFromRow, type FactureClient, type VersementLettre } from '../../../core/clients';
+import { estCorrigeable } from '../../../core/commun/correctionReglement';
+import { usePermissions } from '../../auth/usePermissions';
+import { BoutonsCorrection, MarqueCorrection } from '../../components/compte/CorrectionReglement';
+import { AnnulerVersement, ModifierVersement } from './CorrectionVersement';
 import { FACTURES_CLIENT_QUERY } from '../../../infrastructure/powersync/repositories/ClientsRepository';
 import DocumentImprimable from '../../components/print/DocumentImprimable';
 import Modal from '../../components/ui/Modal';
@@ -39,7 +43,8 @@ function NouveauVersement({ filialeId, onClose }: { filialeId: string; onClose: 
 
 /** Lettrage d'un client (apport / utilisé / disponibilité) à partir de ses règlements et factures. */
 function useLettrage(clientId: string | null) {
-  const { data: reglements } = useQuery<{ id: string; date_reglement: string; montant: number; vente_id: string | null }>('SELECT id, date_reglement, montant, vente_id FROM reglements_clients WHERE client_id = ?', [clientId ?? '']);
+  // `annule_le` : un versement annulé n'apporte plus rien, le lettrage l'écarte.
+  const { data: reglements } = useQuery<{ id: string; date_reglement: string; montant: number; vente_id: string | null; annule_le: string | null }>('SELECT id, date_reglement, montant, vente_id, annule_le FROM reglements_clients WHERE client_id = ?', [clientId ?? '']);
   const { data: factures } = useQuery<FactureClient>(FACTURES_CLIENT_QUERY, [clientId ?? '']);
   const imputations = useImputationsClient(clientId);
   return useMemo(() => new Map(lettrerVersements(reglements, factures, imputations).map((v) => [v.reglement_id, v])), [reglements, factures, imputations]);
@@ -76,12 +81,20 @@ function RecuVersement({ v, filiale, onClose }: { v: VersementVueRow; filiale: P
   );
 }
 
-/** Historique des versements de la filiale : bons payés et avances, montants utilisés et disponibilités, reçu et historique imprimables. */
+/**
+ * Historique des versements de la filiale : bons payés et avances, montants
+ * utilisés et disponibilités, reçu et historique imprimables. Un versement
+ * annulé reste dans la liste, marqué, et sort des totaux.
+ */
 export default function VersementsPanel({ filialeId, filiale }: Props) {
+  const { peut } = usePermissions();
+  const corriger = peut('clients.corriger_reglement');
   const [clientId, setClientId] = useState('');
   const [dateDebut, setDateDebut] = useState(premierJourDuMois);
   const [dateFin, setDateFin] = useState('');
-  const [modal, setModal] = useState<{ type: 'nouveau' } | { type: 'recu'; v: VersementVueRow } | { type: 'historique' } | null>(null);
+  const [modal, setModal] = useState<
+    { type: 'nouveau' } | { type: 'recu' | 'modifier' | 'annuler'; v: VersementVueRow } | { type: 'historique' } | null
+  >(null);
   const { clients } = useClients(filialeId, { inclureInactifs: true });
   const { versements, isLoading } = useVersements(filialeId, { clientId: clientId || null, dateDebut: dateDebut || null, dateFin: dateFin || null });
   // Seule la page courante est rendue ; l'impression et l'export, eux,
@@ -91,8 +104,12 @@ export default function VersementsPanel({ filialeId, filiale }: Props) {
   // Le lettrage (utilisé / disponibilité) n'a de sens que client par client.
   const lettrage = useLettrage(clientId || null);
   const lettre = (v: VersementVueRow): VersementLettre | undefined => lettrage.get(v.id);
-  const nature = (v: VersementVueRow) => designationVersement(v, v.factures_reglees ? v.factures_reglees.split(', ') : undefined);
-  const total = versements.reduce((s, v) => s + (v.montant ?? 0), 0);
+  const nature = (v: VersementVueRow) => v.annule_le
+    ? `Annulé le ${formaterDate(v.annule_le)}${v.motif_annulation ? ` : ${v.motif_annulation}` : ''}`
+    : designationVersement(v, v.factures_reglees ? v.factures_reglees.split(', ') : undefined);
+  const valides = versements.filter((v) => !v.annule_le);
+  const annules = versements.length - valides.length;
+  const total = valides.reduce((s, v) => s + (v.montant ?? 0), 0);
   const totalUtilise = clientId ? versements.reduce((s, v) => s + (lettre(v)?.utilise ?? 0), 0) : null;
   const totalDispo = clientId ? versements.reduce((s, v) => s + (lettre(v)?.disponibilite ?? 0), 0) : null;
   // Les deux bornes sont facultatives — `dateFin` part vide : le périmètre se
@@ -115,7 +132,7 @@ export default function VersementsPanel({ filialeId, filiale }: Props) {
       <div className="grid grid-cols-3 gap-4">
         <Indicateur
           label="Apports sur la période" valeur={formaterFcfa(total)} ton="text-green-700"
-          couleur="vert" icone={ArrowDownTrayIcon} sous={`${versements.length} versement(s)`}
+          couleur="vert" icone={ArrowDownTrayIcon} sous={`${valides.length} versement(s)${annules > 0 ? ` · ${annules} annulé(s), hors total` : ''}`}
         />
         <Indicateur
           label="Montant utilisé" valeur={totalUtilise != null ? formaterFcfa(totalUtilise) : '—'}
@@ -137,11 +154,11 @@ export default function VersementsPanel({ filialeId, filiale }: Props) {
             {affiches.map((v) => {
               const l = lettre(v);
               return (
-                <tr key={v.id} className="hover:bg-neutral-50">
+                <tr key={v.id} className={v.annule_le ? 'bg-red-50/40 text-neutral-500' : 'hover:bg-neutral-50'} data-testid={`versement-${v.numero}`}>
                   <td className="px-3 py-2 text-sm text-neutral-600 whitespace-nowrap">{formaterDate(v.date_reglement)}</td>
-                  <td className="px-3 py-2 text-sm font-mono">{v.numero}</td>
+                  <td className="px-3 py-2 text-sm font-mono whitespace-nowrap">{v.numero}<MarqueCorrection {...v} annulePar={v.annule_par_nom} /></td>
                   <td className="px-3 py-2 text-sm">{nature(v)}</td>
-                  <td className="px-3 py-2 text-sm text-right font-mono font-semibold">{formaterFcfa(v.montant)}</td>
+                  <td className={`px-3 py-2 text-sm text-right font-mono font-semibold ${v.annule_le ? 'line-through' : ''}`}>{formaterFcfa(v.montant)}</td>
                   <td className="px-3 py-2 text-sm text-right font-mono text-neutral-600">{l ? formaterFcfa(l.utilise) : '—'}</td>
                   <td className={`px-3 py-2 text-sm text-right font-mono ${l && l.disponibilite > 0 ? 'bg-green-100 text-green-800 font-semibold' : 'text-neutral-500'}`}>{l ? formaterFcfa(l.disponibilite) : '—'}</td>
                   <td className="px-3 py-2 text-sm">{LIBELLES_TYPE_REGLEMENT[(v.type_reglement ?? 'ESPECES') as TypeReglement]}</td>
@@ -149,7 +166,13 @@ export default function VersementsPanel({ filialeId, filiale }: Props) {
                   <td className="px-3 py-2 text-sm font-medium">{v.client_nom}</td>
                   <td className="px-3 py-2 text-sm font-mono text-neutral-600">{v.vente_numero ?? '—'}</td>
                   <td className="px-3 py-2 text-sm text-neutral-600">{[v.utilisateur_prenom, v.utilisateur_nom].filter(Boolean).join(' ') || '—'}</td>
-                  <td className="px-3 py-2 text-center"><button type="button" onClick={() => setModal({ type: 'recu', v })} className="p-1.5 rounded hover:bg-neutral-100 text-neutral-700" title="Reçu de versement"><ReceiptPercentIcon className="w-4 h-4" /></button></td>
+                  <td className="px-3 py-2 text-center whitespace-nowrap">
+                    {!v.annule_le && <button type="button" onClick={() => setModal({ type: 'recu', v })} className="p-1.5 rounded hover:bg-neutral-100 text-neutral-700" title="Reçu de versement"><ReceiptPercentIcon className="w-4 h-4" /></button>}
+                    {/* Le paiement du comptoir se corrige par sa vente ; une annulation est définitive. */}
+                    {corriger && estCorrigeable(v) && (
+                      <BoutonsCorrection nom="versement" numero={v.numero ?? ''} onModifier={() => setModal({ type: 'modifier', v })} onAnnuler={() => setModal({ type: 'annuler', v })} />
+                    )}
+                  </td>
                 </tr>
               );
             })}
@@ -169,12 +192,16 @@ export default function VersementsPanel({ filialeId, filiale }: Props) {
 
       {modal?.type === 'nouveau' && <NouveauVersement filialeId={filialeId} onClose={() => setModal(null)} />}
       {modal?.type === 'recu' && <RecuVersement v={modal.v} filiale={filiale} onClose={() => setModal(null)} />}
+      {modal?.type === 'modifier' && <ModifierVersement filialeId={filialeId} versement={reglementFromRow(modal.v)} onClose={() => setModal(null)} />}
+      {modal?.type === 'annuler' && (
+        <AnnulerVersement filialeId={filialeId} versement={reglementFromRow(modal.v)} clientNom={modal.v.client_nom} caisseNom={modal.v.caisse_nom} onClose={() => setModal(null)} />
+      )}
       {modal?.type === 'historique' && (
         <DocumentImprimable titre="Historique des versements clients" filiale={filiale} onClose={() => setModal(null)}>
           <p>{clientId ? clients.find((c) => c.id === clientId)?.raison_sociale : 'Tous clients'} · du {dateDebut || '…'} au {dateFin || '…'} · édité le {new Date().toLocaleDateString('fr-FR')}</p>
           <table className="document-liste">
             <thead><tr><th>Date</th><th>N° règlement</th><th>Désignation</th><th>Apport</th>{clientId && <th>Utilisé</th>}{clientId && <th>Disponibilité</th>}<th>Type</th><th>Client</th><th>N° vente</th></tr></thead>
-            <tbody>{versements.map((v) => { const l = lettre(v); return <tr key={v.id}><td>{formaterDate(v.date_reglement)}</td><td>{v.numero}</td><td>{nature(v)}</td><td className="num">{formaterFcfa(v.montant)}</td>{clientId && <td className="num">{l ? formaterFcfa(l.utilise) : ''}</td>}{clientId && <td className="num">{l ? formaterFcfa(l.disponibilite) : ''}</td>}<td>{LIBELLES_TYPE_REGLEMENT[(v.type_reglement ?? 'ESPECES') as TypeReglement]}</td><td>{v.client_nom}</td><td>{v.vente_numero ?? ''}</td></tr>; })}
+            <tbody>{versements.map((v) => { const l = lettre(v); return <tr key={v.id}><td>{formaterDate(v.date_reglement)}</td><td>{v.numero}{v.annule_le ? ' (annulé)' : ''}</td><td>{nature(v)}</td><td className="num">{v.annule_le ? <s>{formaterFcfa(v.montant)}</s> : formaterFcfa(v.montant)}</td>{clientId && <td className="num">{l ? formaterFcfa(l.utilise) : ''}</td>}{clientId && <td className="num">{l ? formaterFcfa(l.disponibilite) : ''}</td>}<td>{LIBELLES_TYPE_REGLEMENT[(v.type_reglement ?? 'ESPECES') as TypeReglement]}</td><td>{v.client_nom}</td><td>{v.vente_numero ?? ''}</td></tr>; })}
               <tr><th colSpan={3}>Total</th><th className="num">{formaterFcfa(total)}</th>{clientId && <th className="num">{formaterFcfa(totalUtilise ?? 0)}</th>}{clientId && <th className="num">{formaterFcfa(totalDispo ?? 0)}</th>}<th colSpan={3} /></tr>
             </tbody>
             <tfoot><tr><td colSpan={clientId ? 9 : 7} className="document-liste-pied">Historique des versements clients · {filiale.nom} · {clientId ? clients.find((c) => c.id === clientId)?.raison_sociale : 'tous clients'} · du {dateDebut || '…'} au {dateFin || '…'} · total {formaterFcfa(total)} · édité le {new Date().toLocaleDateString('fr-FR')}</td></tr></tfoot>

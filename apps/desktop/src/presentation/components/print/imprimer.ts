@@ -1,4 +1,5 @@
 import { peindre } from '../../../core/commun/attente';
+import { appliquerFormatImpression } from './formatPage';
 
 /**
  * Lancer l'impression quand la feuille est **complète**.
@@ -33,7 +34,7 @@ export const ENTETE_EN_ATTENTE = '[data-entete="attente"]';
 interface Options {
   /** La zone à imprimer ; `#zone-impression` par défaut. */
   zone?: () => ZoneImpression | null;
-  /** L'impression elle-même ; `window.print()` par défaut. */
+  /** L'impression elle-même ; par défaut, le format du papier posé, `window.print()`. */
   imprimer?: () => void;
   /** Attente maximale, en millisecondes. */
   delaiMax?: number;
@@ -50,7 +51,7 @@ let derniereDemande = 0;
 
 export async function imprimerQuandPret({
   zone = () => document.getElementById('zone-impression'),
-  imprimer = () => window.print(),
+  imprimer = () => { appliquerFormatImpression(); window.print(); },
   delaiMax = 3000,
 }: Options = {}): Promise<void> {
   const demande = ++derniereDemande;

@@ -29,11 +29,15 @@ export interface EtatPage extends EtatPagination {
  * La remise à un se fait pendant le rendu et non dans un effet : c'est de
  * l'état qu'on ajuste quand une entrée change, pas une synchronisation avec le
  * monde extérieur. React reprend le rendu aussitôt, sans passer par l'écran.
+ *
+ * `tailleInitiale` : pour une liste logée dans une fenêtre, où cinquante
+ * lignes repousseraient tout le reste hors de vue. L'utilisateur en change
+ * ensuite comme ailleurs.
  */
-export function usePagination(total: number, dependances: readonly unknown[] = []): EtatPage {
+export function usePagination(total: number, dependances: readonly unknown[] = [], tailleInitiale: number = TAILLE_PAGE_DEFAUT): EtatPage {
   const signature = JSON.stringify(dependances);
   const [page, setPage] = useState(1);
-  const [taille, setTaille] = useState<number>(TAILLE_PAGE_DEFAUT);
+  const [taille, setTaille] = useState<number>(tailleInitiale);
   const [filtres, setFiltres] = useState(signature);
 
   if (filtres !== signature) {

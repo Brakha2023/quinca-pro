@@ -97,6 +97,8 @@ export interface VersementVueRow extends ReglementClientRow {
   caisse_nom: string | null;
   utilisateur_nom: string | null;
   utilisateur_prenom: string | null;
+  /** Qui a annulé le versement (vide s'il ne l'est pas). */
+  annule_par_nom: string | null;
 }
 
 export function useVersements(filialeId: string | null, filtres: FiltresVersements = {}) {

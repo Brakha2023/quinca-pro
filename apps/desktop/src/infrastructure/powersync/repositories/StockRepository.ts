@@ -209,6 +209,10 @@ export interface FiltresMouvements {
   fournisseurId?: string | null;
   type?: TypeMouvementStock | null;
   reference?: string | null;
+  /** Premier jour retenu (`AAAA-MM-JJ`), inclus ; vide : pas de borne. */
+  debut?: string | null;
+  /** Dernier jour retenu (`AAAA-MM-JJ`), inclus jusqu'à minuit ; vide : pas de borne. */
+  fin?: string | null;
   limite?: number;
 }
 
@@ -220,6 +224,10 @@ export function mouvementsQuery(filialeId: string | null, filtres: FiltresMouvem
   if (filtres.fournisseurId) { conditions.push('m.fournisseur_id = ?'); params.push(filtres.fournisseurId); }
   if (filtres.type) { conditions.push('m.type = ?'); params.push(filtres.type); }
   if (filtres.reference) { conditions.push('m.reference = ?'); params.push(filtres.reference); }
+  // Les jours se lisent à l'heure du poste, puis se comparent en UTC, comme
+  // `created_at` : un mouvement de 23 h 30 appartient au jour où on l'a fait.
+  if (filtres.debut) { conditions.push('m.created_at >= ?'); params.push(new Date(`${filtres.debut}T00:00:00`).toISOString()); }
+  if (filtres.fin) { conditions.push('m.created_at <= ?'); params.push(new Date(`${filtres.fin}T23:59:59.999`).toISOString()); }
   params.push(filtres.limite ?? 200);
   return {
     sql: `SELECT m.*, a.code AS article_code, a.designation AS article_designation, a.unite AS article_unite,

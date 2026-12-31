@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useQuery } from '@powersync/react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { TYPES_REGLEMENT } from '@quinca/shared-types';
 import {
-  LIBELLES_TYPE_REGLEMENT, motifImputationsInvalides, reglementFormSchema, repartirVersement,
-  type Client, type ImputationDemandee, type ReglementForm, type ReglementFormInput,
+  LIBELLES_TYPE_REGLEMENT, facturesOuvertesSansVersement, motifImputationsInvalides, reglementFormSchema, repartirVersement,
+  type Client, type ImputationDemandee, type ReglementForm, type ReglementFormInput, type VersementCorrigeable,
 } from '../../../core/clients';
 import { arrondirMontant } from '../../../core/commun/prix';
 import ChampMontant from '../../components/ui/ChampMontant';
-import { ClientsRepository } from '../../../infrastructure/powersync/repositories/ClientsRepository';
+import { ClientsRepository, IMPUTATIONS_VERSEMENT_QUERY } from '../../../infrastructure/powersync/repositories/ClientsRepository';
 import Modal from '../../components/ui/Modal';
 import FormField, { inputClass, inputErrorClass } from '../../components/ui/FormField';
 import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
@@ -22,6 +23,11 @@ interface Props {
   client: Client;
   /** Caisse proposée d'office : celle du poste, quand le règlement part du point de vente. */
   caisseId?: string;
+  /**
+   * Le versement à modifier : l'écran s'ouvre sur ses valeurs et ses factures,
+   * et l'enregistrement le corrige sous le même numéro au lieu d'en créer un.
+   */
+  versement?: VersementCorrigeable;
   onClose: () => void;
 }
 
@@ -33,36 +39,62 @@ interface Props {
  * son reste dû, et chaque montant se corrige à la main. La répartition se
  * refait quand le montant du versement ou le choix des factures change. Ce qui
  * n'est imputé à aucune facture reste une avance.
+ *
+ * En modification, le compte se lit **sans ce versement** : son montant rendu
+ * à la créance, ses imputations retirées (`facturesOuvertesSansVersement`) —
+ * sinon la facture qu'il réglait paraîtrait déjà payée, par lui-même. Ses
+ * factures arrivent cochées, avec leurs montants.
  */
-export default function ReglementModal({ filialeId, client, caisseId = '', onClose }: Props) {
+export default function ReglementModal({ filialeId, client, caisseId = '', versement, onClose }: Props) {
   const repository = useRepository(ClientsRepository);
   const notifier = useNotifier();
   const { utilisateur } = useCurrentUtilisateur();
   const caisses = useCaisses(filialeId);
-  const { factures } = useFacturesCompte(client);
+  const { factures, imputations: imputationsCompte } = useFacturesCompte(client);
   const ouvertes = useMemo(
-    () => factures.filter((f) => f.reste_du > 0).sort((a, b) => a.date_vente.localeCompare(b.date_vente)),
-    [factures],
+    () => versement
+      ? facturesOuvertesSansVersement(factures, imputationsCompte, client.solde_actuel, versement)
+      : factures.filter((f) => f.reste_du > 0).sort((a, b) => a.date_vente.localeCompare(b.date_vente)),
+    [factures, imputationsCompte, client.solde_actuel, versement],
   );
   const [cochees, setCochees] = useState<ReadonlySet<string>>(new Set());
   /** Montants corrigés à la main ; effacés dès que la répartition se refait. */
   const [corriges, setCorriges] = useState<ReadonlyMap<string, number>>(new Map());
   const { register, handleSubmit, watch, setValue, getValues, formState: { errors, isSubmitting } } = useForm<ReglementFormInput, unknown, ReglementForm>({
     resolver: zodResolver(reglementFormSchema),
-    defaultValues: { montant: Math.max(client.solde_actuel, 0) || 0, type_reglement: 'ESPECES', caisse_id: '', reference: '', date_reglement: new Date().toISOString().slice(0, 10) },
+    defaultValues: versement
+      ? { montant: versement.montant, type_reglement: versement.type_reglement, caisse_id: '', reference: versement.reference ?? '', date_reglement: versement.date_reglement.slice(0, 10) }
+      : { montant: Math.max(client.solde_actuel, 0) || 0, type_reglement: 'ESPECES', caisse_id: '', reference: '', date_reglement: new Date().toISOString().slice(0, 10) },
   });
   const montant = Number(watch('montant')) || 0;
+  /*
+   * Les factures que le versement modifié réglait arrivent cochées, avec leurs
+   * montants — une fois, quand ses imputations sont lues : elles n'écrasent
+   * pas ensuite ce que l'utilisateur a changé.
+   */
+  const { data: siennes, isLoading: siennesEnCours } = useQuery<{ vente_id: string; montant: number }>(IMPUTATIONS_VERSEMENT_QUERY, [versement?.id ?? '']);
+  const [prerempli, setPrerempli] = useState(!versement);
+  useEffect(() => {
+    if (prerempli || siennesEnCours) return;
+    setCochees(new Set(siennes.map((i) => i.vente_id)));
+    setCorriges(new Map(siennes.map((i) => [i.vente_id, i.montant])));
+    setPrerempli(true);
+  }, [prerempli, siennesEnCours, siennes]);
+  /** Le solde du compte tel qu'il serait sans ce versement. */
+  const soldeSans = arrondirMontant(client.solde_actuel + (versement?.montant ?? 0));
   /*
    * La caisse proposée ne peut se poser qu'une fois la liste des caisses
    * arrivée : avant, la liste n'a pas son option, et le choix retombe sur
    * « — Choisir — ». Elle n'est donc pas une valeur par défaut du formulaire,
    * qui la croirait choisie quand l'écran ne la montre pas. On ne remplace
-   * jamais un choix déjà fait à la main.
+   * jamais un choix déjà fait à la main. Un versement qu'on modifie propose
+   * de même la sienne.
    */
-  const caisseProposeeConnue = Boolean(caisseId) && caisses.some((c) => c.id === caisseId);
+  const caisseProposee = versement?.caisse_id ?? caisseId;
+  const caisseProposeeConnue = Boolean(caisseProposee) && caisses.some((c) => c.id === caisseProposee);
   useEffect(() => {
-    if (caisseProposeeConnue && !getValues('caisse_id')) setValue('caisse_id', caisseId);
-  }, [caisseProposeeConnue, caisseId, getValues, setValue]);
+    if (caisseProposeeConnue && !getValues('caisse_id')) setValue('caisse_id', caisseProposee);
+  }, [caisseProposeeConnue, caisseProposee, getValues, setValue]);
   const cls = (champ: keyof ReglementFormInput) => `${inputClass} ${errors[champ] ? inputErrorClass : ''}`;
 
   const choisies = useMemo(() => ouvertes.filter((f) => cochees.has(f.id)), [ouvertes, cochees]);
@@ -86,9 +118,15 @@ export default function ReglementModal({ filialeId, client, caisseId = '', onClo
   const onSubmit = async (form: ReglementForm) => {
     if (motifImputation) { notifier('erreur', motifImputation); return; }
     try {
-      const numero = await repository.enregistrerReglement({ filialeId, utilisateurId: utilisateur?.id ?? null }, client.id, form, null, imputations);
+      const ctx = { filialeId, utilisateurId: utilisateur?.id ?? null };
       const detail = numerosRegles.length > 0 ? ` ${numerosRegles.length > 1 ? 'Factures réglées' : 'Facture réglée'} : ${numerosRegles.join(', ')}.` : '';
-      notifier('succes', `Règlement ${numero} de ${formaterFcfa(form.montant)} enregistré.${detail}`);
+      if (versement) {
+        const numero = await repository.modifierReglement(ctx, versement.id, form, imputations);
+        notifier('succes', `Versement ${numero} modifié : ${formaterFcfa(form.montant)}.${detail}`);
+      } else {
+        const numero = await repository.enregistrerReglement(ctx, client.id, form, null, imputations);
+        notifier('succes', `Règlement ${numero} de ${formaterFcfa(form.montant)} enregistré.${detail}`);
+      }
       onClose();
     } catch (error) {
       notifier('erreur', error instanceof Error ? error.message : 'Enregistrement impossible.');
@@ -97,14 +135,16 @@ export default function ReglementModal({ filialeId, client, caisseId = '', onClo
 
   return (
     <Modal
-      titre={`Règlement — ${client.raison_sociale}`}
-      sousTitre={`Solde du compte : ${formaterSolde(client.solde_actuel, 'client')}`}
+      titre={versement ? `Modifier le versement ${versement.numero} — ${client.raison_sociale}` : `Règlement — ${client.raison_sociale}`}
+      sousTitre={versement
+        ? `Versement d'origine : ${formaterFcfa(versement.montant)} · solde du compte sans lui : ${formaterSolde(soldeSans, 'client')}`
+        : `Solde du compte : ${formaterSolde(client.solde_actuel, 'client')}`}
       largeur={ouvertes.length > 0 ? 'max-w-2xl' : 'max-w-lg'}
       onClose={onClose}
       pied={
         <>
           <button type="button" onClick={onClose} className="px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-lg">Annuler</button>
-          <button type="submit" form="reglement-form" disabled={isSubmitting || Boolean(motifImputation)} className="px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-neutral-300 text-white font-medium rounded-lg">Encaisser</button>
+          <button type="submit" form="reglement-form" disabled={isSubmitting || Boolean(motifImputation) || !prerempli} className="px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-neutral-300 text-white font-medium rounded-lg" data-testid="valider-reglement">{versement ? 'Enregistrer la modification' : 'Encaisser'}</button>
         </>
       }
     >
@@ -181,9 +221,15 @@ export default function ReglementModal({ filialeId, client, caisseId = '', onClo
           </section>
         )}
         <p className="text-sm text-neutral-600">
-          Solde après règlement : <span className={`font-mono font-semibold ${client.solde_actuel - montant < 0 ? 'text-blue-700' : 'text-neutral-900'}`}>{formaterSolde(client.solde_actuel - montant, 'client')}</span>
-          {client.solde_actuel - montant < 0 && <span className="text-xs text-blue-700 ml-2">(acompte utilisable sur les prochaines ventes)</span>}
+          Solde après règlement : <span className={`font-mono font-semibold ${soldeSans - montant < 0 ? 'text-blue-700' : 'text-neutral-900'}`} data-testid="solde-apres-reglement">{formaterSolde(soldeSans - montant, 'client')}</span>
+          {soldeSans - montant < 0 && <span className="text-xs text-blue-700 ml-2">(acompte utilisable sur les prochaines ventes)</span>}
         </p>
+        {versement && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Le versement garde son numéro {versement.numero}. Si le montant, le mode ou la caisse changent, la caisse est rectifiée par
+            une ligne de correction datée d'aujourd'hui ; l'ancienne saisie reste lisible au journal d'audit.
+          </p>
+        )}
       </form>
     </Modal>
   );

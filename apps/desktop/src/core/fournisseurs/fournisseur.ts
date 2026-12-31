@@ -148,6 +148,27 @@ export const reglementFournisseurSchema = z.object({
 export type ReglementFournisseurForm = z.infer<typeof reglementFournisseurSchema>;
 export type ReglementFournisseurFormInput = z.input<typeof reglementFournisseurSchema>;
 
+/**
+ * Ce que la correction d'un règlement change au **payé** des bons qu'il
+ * désigne (`commandes_fournisseurs.montant_paye`), bon par bon : l'ancien bon
+ * perd l'ancien montant, le nouveau gagne le nouveau. `nouveau` absent :
+ * c'est une annulation. Un règlement global (sans bon) ne touche aucun bon.
+ */
+export function deltasPayeCommandes(
+  ancien: { commande_id: string | null; montant: number },
+  nouveau: { commande_id: string | null; montant: number } | null,
+): Map<string, number> {
+  const deltas = new Map<string, number>();
+  const ajouter = (id: string | null, montant: number) => {
+    if (!id) return;
+    deltas.set(id, arrondirMontant((deltas.get(id) ?? 0) + montant));
+  };
+  ajouter(ancien.commande_id, -ancien.montant);
+  if (nouveau) ajouter(nouveau.commande_id || null, nouveau.montant);
+  for (const [id, delta] of deltas) if (delta === 0) deltas.delete(id);
+  return deltas;
+}
+
 export const LIBELLES_STATUT_COMMANDE: Record<StatutCommandeFournisseur, string> = {
   BROUILLON: 'Brouillon', ENVOYEE: 'Envoyée', PARTIELLE: 'Partielle', LIVREE: 'Livrée', ANNULEE: 'Annulée',
 };
@@ -412,20 +433,40 @@ export interface LigneReleve {
   debit: number;
   credit: number;
   solde: number;
+  /** Le règlement dont la ligne est issue : c'est sur lui que portent « Modifier » et « Annuler ». */
+  reglementId?: string;
+  /**
+   * `ANNULE` : la ligne d'un règlement depuis annulé, à sa date d'origine ;
+   * `ANNULATION` : la ligne qui le contre-passe, à la date de l'annulation.
+   */
+  etat?: 'ANNULE' | 'ANNULATION';
 }
 
 /**
  * Relevé chronologique : solde d'ouverture puis chaque réception (débit) et
  * règlement (crédit), avec solde cumulé. Le solde final est celui du compte.
+ *
+ * Un règlement **annulé** reste à sa date, et une seconde ligne le
+ * contre-passe à la date de l'annulation, avec le motif — comme au compte
+ * client (`construireReleveClient`).
  */
 export function construireReleve(
   fournisseur: Pick<Fournisseur, 'solde_initial' | 'date_effet_solde'>,
   commandes: Array<Pick<CommandeFournisseur, 'numero' | 'date_reception' | 'date_commande' | 'total_recu_ttc'>>,
-  reglements: Array<Pick<ReglementFournisseur, 'numero' | 'date_reglement' | 'montant' | 'type_reglement'>>,
+  reglements: Array<Pick<ReglementFournisseur, 'numero' | 'date_reglement' | 'montant' | 'type_reglement'> & {
+    id?: string; annule_le?: string | null; motif_annulation?: string | null;
+  }>,
 ): LigneReleve[] {
   const evenements: Array<Omit<LigneReleve, 'solde'>> = [
     ...commandes.filter((c) => c.total_recu_ttc > 0).map((c) => ({ date: c.date_reception ?? c.date_commande, piece: c.numero, libelle: 'Facture / réception', debit: c.total_recu_ttc, credit: 0 })),
-    ...reglements.map((r) => ({ date: r.date_reglement, piece: r.numero, libelle: `Règlement (${LIBELLES_TYPE_REGLEMENT[r.type_reglement]})`, debit: 0, credit: r.montant })),
+    ...reglements.flatMap((r) => {
+      const mode = LIBELLES_TYPE_REGLEMENT[r.type_reglement];
+      if (!r.annule_le) return [{ date: r.date_reglement, piece: r.numero, libelle: `Règlement (${mode})`, debit: 0, credit: r.montant, reglementId: r.id }];
+      return [
+        { date: r.date_reglement, piece: r.numero, libelle: `Règlement (${mode}) — annulé`, debit: 0, credit: r.montant, reglementId: r.id, etat: 'ANNULE' as const },
+        { date: r.annule_le, piece: r.numero, libelle: `Annulation du règlement${r.motif_annulation ? ` : ${r.motif_annulation}` : ''}`, debit: 0, credit: -r.montant, reglementId: r.id, etat: 'ANNULATION' as const },
+      ];
+    }),
   ].sort((a, b) => a.date.localeCompare(b.date));
   let solde = fournisseur.solde_initial;
   const releve: LigneReleve[] = [{ date: fournisseur.date_effet_solde ?? '', piece: '', libelle: 'Solde initial', debit: 0, credit: 0, solde }];
@@ -477,11 +518,20 @@ export interface ReglementFournisseur {
   type_reglement: TypeReglement;
   reference: string | null;
   caisse_id: string | null;
+  /** Annulé : reste au compte, ne compte plus (voir `core/commun/correctionReglement`). */
+  annule_le: string | null;
+  motif_annulation: string | null;
+  /** Dernière modification ; l'ancienne saisie se relit au journal d'audit. */
+  modifie_le: string | null;
 }
+
+/** Ce qu'il faut d'un règlement fournisseur pour le modifier ou l'annuler. */
+export type ReglementFournisseurCorrigeable = Pick<ReglementFournisseur, 'id' | 'numero' | 'fournisseur_id' | 'commande_id' | 'montant' | 'type_reglement' | 'caisse_id' | 'reference' | 'annule_le'>;
 
 export function reglementFournisseurFromRow(row: ReglementFournisseurRow): ReglementFournisseur {
   return {
     id: row.id, numero: row.numero ?? '', fournisseur_id: row.fournisseur_id ?? '', commande_id: row.commande_id, date_reglement: row.date_reglement ?? '',
     montant: row.montant ?? 0, type_reglement: (row.type_reglement ?? 'ESPECES') as TypeReglement, reference: row.reference, caisse_id: row.caisse_id,
+    annule_le: row.annule_le ?? null, motif_annulation: row.motif_annulation ?? null, modifie_le: row.modifie_le ?? null,
   };
 }

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CATEGORIE_RETRAIT, CATEGORIE_TRANSFERT_FILIALE, CATEGORIE_VERSEMENT } from '../../../core/tresorerie';
+import {
+  CATEGORIE_RETRAIT, CATEGORIE_SOLDE_INITIAL, CATEGORIE_TRANSFERT_FILIALE, CATEGORIE_VERSEMENT, caisseFormSchema,
+} from '../../../core/tresorerie';
 import { bancEssai, type BancEssai } from './bancEssai';
 import { TresorerieRepository, type ContexteTresorerie } from './TresorerieRepository';
 
@@ -60,19 +62,47 @@ describe('TresorerieRepository', () => {
 
   describe('caisses', () => {
     it('crée une caisse à zéro et active', async () => {
-      const id = await depot.createCaisse(FILIALE, { code: 'TRS', nom: 'Caisse troisième', responsable: '' });
+      const id = await depot.createCaisse(FILIALE, { code: 'TRS', nom: 'Caisse troisième', responsable: '', solde_initial: 0 });
 
       const c = banc.ligne<{ solde_actuel: number; est_active: number; responsable: string | null; filiale_id: string }>(
         'SELECT * FROM caisses WHERE id = ?',
         [id],
       )!;
-      // Une caisse neuve ne contient rien : le fonds de caisse s'y verse par
-      // une écriture, pour qu'il figure au journal comme tout le reste.
+      // Sans solde initial, une caisse neuve ne contient rien, et rien ne
+      // s'écrit au journal : il n'y a pas de mouvement à justifier.
       expect(c.solde_actuel).toBe(0);
       expect(c.est_active).toBe(1);
       expect(c.filiale_id).toBe(FILIALE);
       // Un responsable laissé vide vaut « personne », pas la chaîne vide.
       expect(c.responsable).toBeNull();
+      expect(banc.compter('mouvements_tresorerie')).toBe(0);
+    });
+
+    it('porte le solde initial au journal, première ligne de la caisse', async () => {
+      const id = await depot.createCaisse(
+        FILIALE, { code: 'TRS', nom: 'Caisse troisième', responsable: 'Awa', solde_initial: 150000 }, UTILISATEUR,
+      );
+
+      // Le serveur remet à zéro le solde qu'un poste envoie, et le recalcule en
+      // ajoutant les lignes du journal : le solde initial **doit** donc être
+      // une ligne, sans quoi les autres postes verraient une caisse vide.
+      const lignes = banc.lignes<Mouvement & { utilisateur_id: string | null }>('SELECT * FROM mouvements_tresorerie');
+      expect(lignes).toHaveLength(1);
+      expect(lignes[0]).toMatchObject({
+        type: 'RECETTE', categorie: CATEGORIE_SOLDE_INITIAL, montant: 150000, caisse_id: id, filiale_id: FILIALE,
+        reference: 'TRS', description: 'Solde initial de la caisse Caisse troisième', utilisateur_id: UTILISATEUR,
+      });
+      // Et le poste projette le solde tout de suite, comme pour toute écriture.
+      expect(solde(id)).toBe(150000);
+    });
+
+    it('lit un solde initial vide comme zéro, et refuse une caisse qui commencerait à découvert', () => {
+      const base = { code: 'trs', nom: 'Caisse troisième' };
+      expect(caisseFormSchema.parse(base)).toMatchObject({ code: 'TRS', solde_initial: 0 });
+      expect(caisseFormSchema.parse({ ...base, solde_initial: '250000' }).solde_initial).toBe(250000);
+      expect(caisseFormSchema.safeParse({ ...base, solde_initial: -1 }).error?.issues[0]?.message).toMatch(/découvert/);
+      // Le franc CFA n'a pas de centimes.
+      expect(caisseFormSchema.safeParse({ ...base, solde_initial: 10.5 }).success).toBe(false);
     });
 
     it('ne confond pas deux filiales quand elle cherche un code déjà pris', async () => {

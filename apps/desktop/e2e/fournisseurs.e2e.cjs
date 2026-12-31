@@ -144,12 +144,38 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
 
   await sousMenu.getByRole('link', { name: 'Compte fournisseur' }).click();
   await page.locator('[data-testid=select-fournisseur]').selectOption(r.fid);
-  await page.locator('tbody tr', { hasText: 'Solde initial' }).waitFor();
-  await page.locator('tbody tr', { hasText: 'Règlement' }).waitFor();
-  const lignesReleve = await page.locator('tbody tr').allTextContents();
+  const releveCompte = page.getByTestId('releve-compte');
+  await releveCompte.locator('tbody tr', { hasText: 'Solde initial' }).waitFor();
+  await releveCompte.locator('tbody tr', { hasText: 'Règlement' }).waitFor();
+  const lignesReleve = await releveCompte.locator('tbody tr').allTextContents();
   verifier(lignesReleve.length === 5, `compte fournisseur : solde initial + 3 factures + 1 règlement (${lignesReleve.length} lignes : ${lignesReleve.map((l) => l.slice(0, 40)).join(' | ')})`);
   await page.getByRole('button', { name: 'Imprimer le relevé' }).click();
   await page.locator('#zone-impression .document-titre', { hasText: 'Relevé de compte' }).waitFor();
+  await page.keyboard.press('Escape');
+
+  console.log('Compte fournisseur : les factures et leur règlement');
+  // FAC-2026-77 : 450 000, dont 300 000 réglés en la désignant ; le reste
+  // de la dette porte sur les factures plus récentes, puis sur elle.
+  const montantTexteF = async (loc) => (await loc.textContent()).replace(/[\u202f\u00a0]/g, ' ');
+  const factureAchat = page.locator('[data-testid=facture-compte][data-numero="FAC-2026-77"]');
+  // Les règlements se lisent après les pièces : la ligne se complète.
+  await factureAchat.locator('text=/Règlement RGF-/').waitFor();
+  const texteAchat = await montantTexteF(factureAchat);
+  verifier((await factureAchat.getAttribute('data-statut')) === 'PARTIELLE' && texteAchat.includes('150 000 F')
+    && /Règlement RGF-\S+ du \d{2}\/\d{2}\/\d{4} · 300 000 F/.test(texteAchat),
+    `compte fournisseur : FAC-2026-77 « réglée en partie », reste 150 000, le règlement qui la désigne (${texteAchat})`);
+  verifier((await page.locator('[data-testid=facture-compte]').count()) === 3, 'compte fournisseur : une ligne par facture reçue (3)');
+  await factureAchat.getByTestId('imprimer-facture-compte').click();
+  await page.locator('#zone-impression [data-testid=situation-reglement]').waitFor();
+  verifier((await page.textContent('#zone-impression [data-testid=facture-mention]')) === 'FACTURE RÉGLÉE EN PARTIE'
+    && (await montantTexteF(page.locator('#zone-impression [data-testid=situation-reste]'))).includes('150 000 F')
+    && (await page.locator('#zone-impression [data-testid=facture-numero]').textContent()) === 'FAC-2026-77',
+    'facture d’achat rééditée depuis le compte : « FACTURE RÉGLÉE EN PARTIE » et la situation (reste 150 000)');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('imprimer-factures-compte').click();
+  const etatAchats = await montantTexteF(page.locator('#zone-impression [data-testid=document-factures-compte]'));
+  verifier(etatAchats.includes('FAC-2026-77') && etatAchats.includes('Réglée en partie') && etatAchats.includes('Non réglée'),
+    'état des factures fournisseur imprimable');
   await page.keyboard.press('Escape');
 
   await sousMenu.getByRole('link', { name: 'Historique des règlements' }).click();
@@ -367,6 +393,92 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
     'import : l’avance reste négative, et un code est attribué quand le fichier n’en donne pas');
   verifier(reprisF.connue.solde_initial === 20000,
     'import : la fiche déjà au répertoire n’a pas été écrasée');
+
+  console.log('Facture fournisseur réglée par un acompte global');
+  // 170 000 payés sans désigner de facture : 20 000 de dette d'ouverture,
+  // puis les 150 000 qui restaient sur FAC-2026-77, la plus ancienne.
+  await page.evaluate(async ({ F, U, fid }) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    const { FournisseursRepository } = await import('/src/infrastructure/powersync/repositories/FournisseursRepository.ts');
+    const { reglementFournisseurSchema } = await import('/src/core/fournisseurs/index.ts');
+    await new FournisseursRepository(db).enregistrerReglement({ filialeId: F, utilisateurId: U }, fid,
+      reglementFournisseurSchema.parse({ montant: 170000, type_reglement: 'VIREMENT', caisse_id: 'caisse-1', commande_id: '' }));
+  }, { F: filialeId, U: userId, fid: r.fid });
+  await page.goto(`${BASE_URL}/#/fournisseurs/compte?id=${r.fid}`);
+  const achatRegle = page.locator('[data-testid=facture-compte][data-numero="FAC-2026-77"][data-statut=REGLEE]');
+  await achatRegle.waitFor();
+  verifier((await montantTexteF(achatRegle)).includes('Acomptes et règlements globaux · 150 000 F'),
+    'acompte global : FAC-2026-77 passe « Réglée », la part payée par le compte est dite');
+  await achatRegle.getByTestId('imprimer-facture-compte').click();
+  await page.locator('#zone-impression [data-testid=situation-reglement]').waitFor();
+  verifier((await page.textContent('#zone-impression [data-testid=facture-mention]')) === 'FACTURE RÉGLÉE',
+    'facture d’achat rééditée : « FACTURE RÉGLÉE »');
+  await page.keyboard.press('Escape');
+  await page.locator('#zone-impression').waitFor({ state: 'detached' });
+
+  console.log('Règlement fournisseur modifié, puis annulé');
+  const lireF = (fid) => page.evaluate(async (fid) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    return {
+      reglements: await db.getAll('SELECT id, numero, montant, type_reglement, commande_id, modifie_le, annule_le, motif_annulation FROM reglements_fournisseurs WHERE fournisseur_id = ? ORDER BY created_at', [fid]),
+      dette: (await db.get('SELECT solde_actuel FROM fournisseurs WHERE id = ?', [fid])).solde_actuel,
+      caisse: (await db.get("SELECT solde_actuel FROM caisses WHERE id = 'caisse-1'")).solde_actuel,
+      achat: await db.get("SELECT montant_paye, reste_a_payer FROM commandes_fournisseurs WHERE numero = 'FAC-2026-77'"),
+      corrections: await db.getAll("SELECT type, categorie, montant, reference FROM mouvements_tresorerie WHERE categorie IN ('CORRECTION_REGLEMENT_FOURNISSEUR', 'ANNULATION_REGLEMENT_FOURNISSEUR') ORDER BY created_at"),
+    };
+  }, fid);
+  const avantF = await lireF(r.fid);
+  const especes = avantF.reglements.find((x) => x.montant === 300000);
+  const virement = avantF.reglements.find((x) => x.montant === 170000);
+  await page.getByTestId(`modifier-reglement-${especes.numero}`).click();
+  await page.getByRole('dialog').getByText(`Modifier le règlement ${especes.numero}`).waitFor();
+  // La caisse et le bon se posent une fois leurs listes arrivées.
+  await page.waitForFunction((bon) => document.querySelector('#rgf-form select[name=caisse_id]')?.value === 'caisse-1'
+    && document.querySelector('#rgf-form select[name=commande_id]')?.value === bon, especes.commande_id);
+  verifier((await page.locator('#rgf-form input[name=montant]').inputValue()) === '300000'
+    && (await page.locator('#rgf-form select[name=commande_id]').inputValue()) === especes.commande_id,
+    'modifier : le règlement s’ouvre sur son montant, sa caisse et le bon qu’il paie, toujours proposé');
+  await page.locator('#rgf-form input[name=montant]').fill('250000');
+  await page.getByTestId('valider-reglement-fournisseur').click();
+  await page.locator('[aria-live]', { hasText: `Règlement ${especes.numero} modifié` }).waitFor();
+  const modifieF = await lireF(r.fid);
+  const especesApres = modifieF.reglements.find((x) => x.id === especes.id);
+  verifier(especesApres.numero === especes.numero && especesApres.montant === 250000 && especesApres.modifie_le
+    && modifieF.dette === avantF.dette + 50000 && modifieF.achat.montant_paye === avantF.achat.montant_paye - 50000,
+    'règlement modifié sous le même numéro : 250 000 ; la dette et le reste du bon remontent de 50 000');
+  verifier(modifieF.corrections.length === 1 && modifieF.corrections[0].type === 'RECETTE' && modifieF.corrections[0].montant === 50000
+    && modifieF.caisse === avantF.caisse + 50000,
+    'caisse rectifiée : les 50 000 payés de trop reviennent, par une ligne de correction');
+
+  await page.getByTestId(`annuler-reglement-${virement.numero}`).click();
+  await page.getByTestId('motif-annulation-reglement').fill('Virement rejeté par la banque');
+  await page.getByTestId('confirmer-annulation-reglement').click();
+  await page.locator('[aria-live]', { hasText: `Règlement ${virement.numero} annulé` }).waitFor();
+  await page.locator('[data-testid=releve-compte] tr[data-etat=ANNULATION]', { hasText: 'Virement rejeté par la banque' }).waitFor();
+  const annuleF = await lireF(r.fid);
+  verifier(annuleF.reglements.find((x) => x.id === virement.id).annule_le && annuleF.dette === modifieF.dette + 170000
+    && annuleF.corrections.length === 2 && annuleF.corrections[1].categorie === 'ANNULATION_REGLEMENT_FOURNISSEUR' && annuleF.corrections[1].montant === 170000
+    && annuleF.caisse === modifieF.caisse,
+    'annulé : la dette remonte de 170 000, l’annulation est au journal ; un virement ne touche pas le solde local de la caisse');
+  verifier((await page.locator('[data-testid=releve-compte] tr[data-etat=ANNULE]', { hasText: virement.numero }).count()) === 1
+    && (await page.getByTestId(`annuler-reglement-${virement.numero}`).count()) === 0,
+    'relevé : le règlement annulé reste, barré, et ne se corrige plus');
+  await page.locator('[data-testid=facture-compte][data-numero="FAC-2026-77"][data-statut=PARTIELLE]').waitFor();
+  verifier(true, 'compte : FAC-2026-77 n’est plus réglée');
+
+  await sousMenu.getByRole('link', { name: 'Historique des règlements' }).click();
+  const ligneAnnuleeF = page.getByTestId(`reglement-${virement.numero}`);
+  await ligneAnnuleeF.getByTestId('badge-annule').waitFor();
+  verifier((await page.locator('text=1 annulé(s), hors total').count()) === 1 && (await ligneAnnuleeF.getByTestId(`modifier-reglement-${virement.numero}`).count()) === 0,
+    'historique des règlements : marqué « Annulé », hors total, sans geste');
+
+  console.log('Sans le droit, pas de correction');
+  await simulerSession(page, { permissions: ['fournisseurs.lire', 'fournisseurs.reglement'] });
+  await page.goto(`${BASE_URL}/#/fournisseurs/compte?id=${r.fid}`);
+  await page.getByTestId('ouvrir-reglement-fournisseur').waitFor();
+  await page.locator('[data-testid=releve-compte] tr[data-etat=ANNULE]').waitFor();
+  verifier((await page.locator('[data-testid^=modifier-reglement-], [data-testid^=annuler-reglement-]').count()) === 0,
+    'rôle sans « Modifier ou annuler un règlement fournisseur » : le relevé ne propose aucun geste');
 
   verifier(erreurs.length === 0, `aucune erreur console${erreurs.length ? ' : ' + erreurs.join(' | ') : ''}`);
   await browser.close();

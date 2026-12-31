@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { facturesOuvertes, motifImputationsInvalides, repartirVersement, restesDusFactures } from './imputation';
+import { facturesOuvertes, facturesOuvertesSansVersement, motifImputationsInvalides, repartirVersement, restesDusFactures } from './imputation';
 
 const facture = (id: string, date_vente: string, reste_a_payer: number, statut = 'EN_ATTENTE') => ({ id, numero: `F-${id}`, date_vente, reste_a_payer, statut });
 
@@ -74,5 +74,17 @@ describe('motifImputationsInvalides', () => {
   it('refuse une facture qui n’a plus rien à payer, ou choisie deux fois', () => {
     expect(motifImputationsInvalides(10000, [{ vente_id: 'x', montant: 1000 }], ouvertes)).toMatch(/plus rien à payer/);
     expect(motifImputationsInvalides(10000, [{ vente_id: '1', montant: 1000 }, { vente_id: '1', montant: 1000 }], ouvertes)).toMatch(/deux fois/);
+  });
+});
+
+describe('facturesOuvertesSansVersement', () => {
+  it('rouvre la facture que le versement modifié réglait, pour qu’il puisse la régler encore', () => {
+    const factures = [{ id: 'v1', numero: 'C01-1', date_vente: '2026-02-01', reste_a_payer: 50000, statut: 'VALIDEE' }];
+    const imputations = [{ reglement_id: 'r1', vente_id: 'v1', montant: 50000 }];
+    // Compte soldé par r1 : la facture ne doit plus rien…
+    expect(facturesOuvertes(factures, imputations, 0)).toEqual([]);
+    // …sauf aux yeux de r1 lui-même, qu'on est en train de corriger.
+    expect(facturesOuvertesSansVersement(factures, imputations, 0, { id: 'r1', montant: 50000 }))
+      .toEqual([expect.objectContaining({ id: 'v1', reste_du: 50000 })]);
   });
 });

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CalendarDaysIcon, ClockIcon, CreditCardIcon, InformationCircleIcon, MapPinIcon, UserIcon,
@@ -20,7 +21,7 @@ export interface ClientFacture {
   mobile?: string | null;
 }
 
-interface Props {
+export interface ProprietesFacture {
   numero: string;
   /**
    * Numéro court de la vente (`VNT-AN8-000075`) : c'est lui qui s'imprime en
@@ -40,6 +41,13 @@ interface Props {
   mention?: string;
   /** À qui revient cet exemplaire, quand la facture sort en plusieurs copies. */
   exemplaire?: string | null;
+  /**
+   * Ce qui suit les conditions de règlement : la situation du règlement
+   * quand la facture est rééditée depuis le compte du client. Les chiffres du
+   * jour de la vente restent ceux de la vente ; ce bloc dit ce qui s'est
+   * passé depuis.
+   */
+  situation?: ReactNode;
 }
 
 /** Montant à deux décimales, sans devise (la facture annonce « en FCFA » une fois). */
@@ -108,7 +116,7 @@ function Repere({ icone: Icone, nom, valeur }: { icone: typeof ClockIcon; nom: s
  * et portait un « Q.C.F » écrit en dur — une maison qui changeait de nom
  * l'imprimait quand même.
  */
-export function CorpsFacture({ numero, numeroCourt, date, vendeur, client, lignes, recap, modePaiement, filiale, mention, exemplaire }: Props) {
+export function CorpsFacture({ numero, numeroCourt, date, vendeur, client, lignes, recap, modePaiement, filiale, mention, exemplaire, situation }: ProprietesFacture) {
   const { filialeId } = useFilialeCourante();
   const { entreprise, enAttente } = useEntrepriseDocument(filialeId);
   const entete = enteteDocument(entreprise, filiale, entreprise?.documents.facture);
@@ -229,6 +237,8 @@ export function CorpsFacture({ numero, numeroCourt, date, vendeur, client, ligne
         </span>
       </div>
 
+      {situation}
+
       {(adresse || entete.mentions_legales) && (
         <div className="document-pied">
           {adresse && (
@@ -250,7 +260,7 @@ export function CorpsFacture({ numero, numeroCourt, date, vendeur, client, ligne
 }
 
 /** La facture seule dans la zone d'impression : réédition, vente du comptoir. */
-export default function FactureVente(props: Props) {
+export default function FactureVente(props: ProprietesFacture) {
   return createPortal(
     <div id="zone-impression"><CorpsFacture {...props} /></div>,
     document.body,

@@ -2,11 +2,13 @@ import { useMemo } from 'react';
 import { useQuery } from '@powersync/react';
 import type { ArticleRow, DepotRow, FamilleArticleRow } from '@quinca/shared-types';
 import {
+  PLAFOND_MOUVEMENTS_FICHE,
   VENTES_VIDES,
   articleFromRow,
   depotFromRow,
   familleFromRow,
   totauxStock,
+  type PeriodeMouvements,
   type StockDepot,
   type VentesArticle,
 } from '../../../core/articles';
@@ -110,9 +112,21 @@ export function useVentesMensuellesArticle(articleId: string | null, debut: stri
   );
 }
 
-/** Derniers mouvements de stock de l'article, tous dépôts confondus. */
-export function useMouvementsArticle(filialeId: string | null, articleId: string | null, limite = 30) {
-  const { sql, params } = useMemo(() => mouvementsQuery(filialeId, { articleId, limite }), [filialeId, articleId, limite]);
+/**
+ * Mouvements de stock de l'article, tous dépôts confondus, sur la période
+ * choisie (bornes facultatives), les plus récents d'abord. La liste entière
+ * revient, jusqu'au plafond ; la page se découpe à l'écran.
+ */
+export function useMouvementsArticle(
+  filialeId: string | null,
+  articleId: string | null,
+  { debut, fin }: PeriodeMouvements,
+  limite = PLAFOND_MOUVEMENTS_FICHE,
+) {
+  const { sql, params } = useMemo(
+    () => mouvementsQuery(filialeId, { articleId, debut: debut || null, fin: fin || null, limite }),
+    [filialeId, articleId, debut, fin, limite],
+  );
   const { data, isLoading } = useQuery<MouvementVue>(sql, params);
   return { mouvements: data, isLoading };
 }

@@ -75,3 +75,26 @@ describe('composerRelanceClient', () => {
     expect(corps).toContain('C01-20260801-AB12 du 2026-08-01 — reste dû 35000 F (échue depuis 18 jours)');
   });
 });
+
+describe('versement annulé', () => {
+  const client = { solde_initial: 0, date_effet_solde: '2026-01-01' };
+  const factures = [{ id: 'v1', numero: 'C01-1', date_vente: '2026-02-01', total_ttc: 50000, statut: 'VALIDEE' }];
+  const reglements = [
+    { id: 'r1', numero: 'REG-1', date_reglement: '2026-02-10', montant: 50000, type_reglement: 'ESPECES' as const, vente_id: null,
+      annule_le: '2026-02-12T08:00:00Z', motif_annulation: 'Saisi sur le mauvais client' },
+  ];
+
+  it('reste au relevé à sa date, contre-passé à la date de l’annulation avec son motif', () => {
+    const releve = construireReleveClient(client, factures, reglements);
+    expect(releve.map((l) => [l.piece, l.reglement, l.solde, l.etat])).toEqual([
+      ['', 0, 0, undefined], ['C01-1', 0, 50000, undefined], ['REG-1', 50000, 0, 'ANNULE'], ['REG-1', -50000, 50000, 'ANNULATION'],
+    ]);
+    expect(releve[2]!.designation).toBe('Versement (Espèces) — annulé');
+    expect(releve[3]!.designation).toBe('Annulation du versement : Saisi sur le mauvais client');
+    expect(releve[3]!.reglementId).toBe('r1');
+  });
+
+  it('n’est pas lettré : il n’apporte plus rien', () => {
+    expect(lettrerVersements(reglements, factures)).toEqual([]);
+  });
+});

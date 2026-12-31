@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@powersync/react';
 import type { LigneVenteRow } from '@quinca/shared-types';
 import { ligneVenteFromRow } from '../../../core/ventes';
-import { LIGNES_VENTE_QUERY, ventesQuery, type FiltresVentes, type VenteVueRow } from '../../../infrastructure/powersync/repositories/VentesRepository';
+import { LIGNES_VENTE_QUERY, VENTE_VUE_QUERY, ventesQuery, type FiltresVentes, type VenteVueRow } from '../../../infrastructure/powersync/repositories/VentesRepository';
 
 export function useVentes(filialeId: string | null, filtres: FiltresVentes = {}) {
   const { sql, params } = useMemo(
@@ -12,6 +12,11 @@ export function useVentes(filialeId: string | null, filtres: FiltresVentes = {})
   );
   const { data, isLoading } = useQuery<VenteVueRow>(sql, params);
   return { ventes: data, isLoading };
+}
+
+export function useVente(venteId: string | null): VenteVueRow | null {
+  const { data } = useQuery<VenteVueRow>(VENTE_VUE_QUERY, [venteId ?? '']);
+  return data[0] ?? null;
 }
 
 export function useLignesVente(venteId: string | null) {

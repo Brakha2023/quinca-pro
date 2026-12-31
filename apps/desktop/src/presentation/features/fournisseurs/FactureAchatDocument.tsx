@@ -1,5 +1,7 @@
 import { LIBELLES_NATURE_FACTURE, construireFactureAchat, type FactureAchat } from '../../../core/fournisseurs';
+import { MENTIONS_ETAT, type EtatFacture } from '../../../core/commun/etatFactures';
 import CodeBarres from '../../components/print/CodeBarres';
+import SituationReglement from '../../components/print/SituationReglement';
 import DocumentImprimable from '../../components/print/DocumentImprimable';
 import { formaterFcfa } from '../../hooks/useFormatage';
 import { useCommande, useFournisseur, useLignesCommande } from './hooks';
@@ -8,6 +10,13 @@ interface Props {
   facture: FactureAchat;
   filiale: { nom: string; adresse?: string | null; telephone?: string | null };
   onClose: () => void;
+  /**
+   * État de règlement d'aujourd'hui, quand la facture est rééditée depuis le
+   * compte du fournisseur : un bandeau en tête, la situation en pied. Le
+   * reste à payer de la pièce, qui ignore les règlements globaux, cède alors
+   * la place au reste dû de la situation.
+   */
+  etat?: EtatFacture;
 }
 
 /** « trente-trois millions… » → « Trente-trois millions… » : une phrase, pas un titre. */
@@ -25,11 +34,12 @@ const Case = ({ coche = false, libelle }: { coche?: boolean; libelle: string }) 
  * cochent : le mode (espèce, chèque, virement) se décide au paiement, mais
  * comptant ou crédit se lit déjà sur le compte du fournisseur.
  */
-export default function FactureAchatDocument({ facture, filiale, onClose }: Props) {
+export default function FactureAchatDocument({ facture, filiale, onClose, etat }: Props) {
   const date = new Date(facture.date);
 
   return (
     <DocumentImprimable titre="Facture d'achat fournisseur" filiale={filiale} onClose={onClose}>
+      {etat && <p className="document-mention" data-testid="facture-mention">{MENTIONS_ETAT[etat.statut]}</p>}
       <div className="document-cartouches">
         <table style={{ width: '45%', margin: 0 }}>
           <thead>
@@ -129,8 +139,10 @@ export default function FactureAchatDocument({ facture, filiale, onClose }: Prop
         <span style={{ marginLeft: 12 }} />
         <Case libelle="COMPTANT" coche={facture.reglement === 'COMPTANT'} />
         <Case libelle="CRÉDIT" coche={facture.reglement === 'CREDIT'} />
-        {facture.reste_a_payer > 0 && <span>Reste à payer : <strong>{formaterFcfa(facture.reste_a_payer)}</strong></span>}
+        {!etat && facture.reste_a_payer > 0 && <span>Reste à payer : <strong>{formaterFcfa(facture.reste_a_payer)}</strong></span>}
       </div>
+
+      {etat && <SituationReglement etat={etat} tiers="fournisseur" />}
 
       {facture.notes && <p style={{ fontSize: 10 }}><em>{facture.notes}</em></p>}
     </DocumentImprimable>
@@ -138,7 +150,7 @@ export default function FactureAchatDocument({ facture, filiale, onClose }: Prop
 }
 
 /** Facture d'une pièce déjà enregistrée, reconstruite depuis la base locale. */
-export function FactureAchatImprimable({ commandeId, filiale, onClose }: { commandeId: string; filiale: Props['filiale']; onClose: () => void }) {
+export function FactureAchatImprimable({ commandeId, filiale, onClose, etat }: { commandeId: string; filiale: Props['filiale']; onClose: () => void; etat?: EtatFacture }) {
   const commande = useCommande(commandeId);
   const lignes = useLignesCommande(commandeId);
   const fournisseur = useFournisseur(commande?.fournisseur_id ?? null);
@@ -165,5 +177,5 @@ export function FactureAchatImprimable({ commandeId, filiale, onClose }: { comma
     lignes,
     fournisseur,
   );
-  return <FactureAchatDocument facture={facture} filiale={filiale} onClose={onClose} />;
+  return <FactureAchatDocument facture={facture} filiale={filiale} onClose={onClose} etat={etat} />;
 }

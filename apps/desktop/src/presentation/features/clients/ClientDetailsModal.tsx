@@ -7,6 +7,7 @@ import ClientFormModal from './ClientFormModal';
 import ReglementModal from './ReglementModal';
 import { LIBELLES_STATUT_VENTE } from '../../../core/ventes';
 import { useClient, useFacturesCompte, useReglementsClient } from './hooks';
+import { MarqueCorrection } from '../../components/compte/CorrectionReglement';
 
 export const STATUT_CREDIT_STYLE: Record<StatutCredit, { label: string; cls: string }> = {
   A_JOUR: { label: 'À jour', cls: 'bg-green-100 text-green-700' },
@@ -31,7 +32,8 @@ export default function ClientDetailsModal({ filialeId, clientId, onClose }: { f
   const { factures } = useFacturesCompte(client);
   const [modal, setModal] = useState<'modifier' | 'reglement' | null>(null);
   const totalFactures = factures.filter((f) => f.statut !== 'ANNULEE').reduce((s, f) => s + f.total_ttc, 0);
-  const totalReglements = reglements.reduce((s, r) => s + r.montant, 0);
+  // Un versement annulé reste dans la liste, marqué : il ne compte plus.
+  const totalReglements = reglements.reduce((s, r) => s + (r.annule_le ? 0 : r.montant), 0);
 
   if (!client) return null;
   const statut = STATUT_CREDIT_STYLE[statutCredit(client)];
@@ -100,14 +102,14 @@ export default function ClientDetailsModal({ filialeId, clientId, onClose }: { f
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
                   {reglements.map((r) => (
-                    <tr key={r.id}>
-                      <td className="px-3 py-2 font-mono">{r.numero}</td>
+                    <tr key={r.id} className={r.annule_le ? 'text-neutral-500' : ''}>
+                      <td className="px-3 py-2 font-mono whitespace-nowrap">{r.numero}<MarqueCorrection {...r} /></td>
                       <td className="px-3 py-2">{formaterDate(r.date_reglement)}</td>
                       <td className="px-3 py-2">{LIBELLES_TYPE_REGLEMENT[r.type_reglement]}</td>
                       <td className="px-3 py-2 text-neutral-600">{r.caisse_nom ?? '—'}</td>
                       <td className="px-3 py-2 text-neutral-600">{r.reference ?? '—'}</td>
                       <td className="px-3 py-2 text-neutral-600">{r.utilisateur || '—'}</td>
-                      <td className="px-3 py-2 text-right font-mono text-green-700">{formaterFcfa(r.montant)}</td>
+                      <td className={`px-3 py-2 text-right font-mono ${r.annule_le ? 'line-through' : 'text-green-700'}`}>{formaterFcfa(r.montant)}</td>
                     </tr>
                   ))}
                 </tbody>

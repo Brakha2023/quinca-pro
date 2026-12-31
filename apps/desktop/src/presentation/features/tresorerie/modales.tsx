@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PlusIcon } from '@heroicons/react/24/outline';
 import type { TypeMouvementTresorerie } from '@quinca/shared-types';
@@ -9,6 +9,7 @@ import {
   type TransfertCaisseForm, type TransfertCaisseFormInput,
 } from '../../../core/tresorerie';
 import { TresorerieRepository } from '../../../infrastructure/powersync/repositories/TresorerieRepository';
+import ChampMontant from '../../components/ui/ChampMontant';
 import Modal from '../../components/ui/Modal';
 import FormField, { inputClass, inputErrorClass } from '../../components/ui/FormField';
 import { useCurrentUtilisateur } from '../../auth/useCurrentUtilisateur';
@@ -26,15 +27,19 @@ const pied = (onClose: () => void, form: string, libelle: string, disabled: bool
 export function CaisseFormModal({ filialeId, caisse, onClose }: { filialeId: string; caisse?: Caisse; onClose: () => void }) {
   const repository = useRepository(TresorerieRepository);
   const notifier = useNotifier();
-  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<CaisseFormInput, unknown, CaisseForm>({
+  const { utilisateur } = useCurrentUtilisateur();
+  const { register, control, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<CaisseFormInput, unknown, CaisseForm>({
     resolver: zodResolver(caisseFormSchema),
-    defaultValues: caisse ? { code: caisse.code, nom: caisse.nom, responsable: caisse.responsable ?? '' } : { code: '', nom: '', responsable: '' },
+    defaultValues: caisse
+      ? { code: caisse.code, nom: caisse.nom, responsable: caisse.responsable ?? '', solde_initial: 0 }
+      : { code: '', nom: '', responsable: '', solde_initial: 0 },
   });
   const onSubmit = async (form: CaisseForm) => {
     if (await repository.codeExiste(filialeId, form.code, caisse?.id)) { setError('code', { message: 'Ce code existe déjà' }); return; }
     try {
-      if (caisse) await repository.updateCaisse(caisse.id, form); else await repository.createCaisse(filialeId, form);
-      notifier('succes', `Caisse ${form.nom} ${caisse ? 'modifiée' : 'créée'}.`); onClose();
+      if (caisse) await repository.updateCaisse(caisse.id, form); else await repository.createCaisse(filialeId, form, utilisateur?.id ?? null);
+      const fonds = !caisse && form.solde_initial > 0 ? `, solde initial ${formaterFcfa(form.solde_initial)}` : '';
+      notifier('succes', `Caisse ${form.nom} ${caisse ? 'modifiée' : 'créée'}${fonds}.`); onClose();
     } catch (error) { notifier('erreur', error instanceof Error ? error.message : 'Enregistrement impossible.'); }
   };
   return (
@@ -45,6 +50,33 @@ export function CaisseFormModal({ filialeId, caisse, onClose }: { filialeId: str
           <FormField label="Nom" obligatoire erreur={errors.nom?.message} className="col-span-2"><input {...register('nom')} className={`${inputClass} ${errors.nom ? inputErrorClass : ''}`} /></FormField>
         </div>
         <FormField label="Responsable"><input {...register('responsable')} className={inputClass} /></FormField>
+        {caisse ? (
+          <p className="text-xs text-neutral-500" data-testid="note-solde-caisse">
+            Solde actuel : <strong className="font-mono">{formaterFcfa(caisse.solde_actuel)}</strong>. Il ne se saisit plus ici :
+            il bouge par les opérations (apport de fonds, retrait, transfert), qui restent au journal.
+          </p>
+        ) : (
+          <FormField
+            label="Solde initial"
+            erreur={errors.solde_initial?.message}
+            aide="L'argent déjà dans la caisse à son ouverture. Il entre au journal comme première ligne, « Solde initial ». Laissez vide pour une caisse qui part de zéro."
+          >
+            <Controller
+              control={control}
+              name="solde_initial"
+              render={({ field }) => (
+                <ChampMontant
+                  valeur={Number(field.value) || 0}
+                  onChange={field.onChange}
+                  zeroVide
+                  placeholder="0"
+                  className={`${inputClass} ${errors.solde_initial ? inputErrorClass : ''} text-right font-mono`}
+                  data-testid="solde-initial-caisse"
+                />
+              )}
+            />
+          </FormField>
+        )}
       </form>
     </Modal>
   );

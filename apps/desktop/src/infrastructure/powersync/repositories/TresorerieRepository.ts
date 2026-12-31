@@ -2,7 +2,7 @@ import type { Transaction } from '@powersync/web';
 import type { CaisseRow, TransfertFilialeRow } from '@quinca/shared-types';
 import { numeroPiece } from '../../desktop/identitePoste';
 import {
-  CATEGORIE_RETRAIT, CATEGORIE_TRANSFERT_FILIALE, CATEGORIE_VERSEMENT, normaliserCodeCategorie,
+  CATEGORIE_RETRAIT, CATEGORIE_SOLDE_INITIAL, CATEGORIE_TRANSFERT_FILIALE, CATEGORIE_VERSEMENT, normaliserCodeCategorie,
   type CaisseForm, type CategorieForm, type OperationForm, type RetraitForm, type TransfertCaisseForm, type TransfertFilialeForm, type VersementForm,
 } from '../../../core/tresorerie';
 import { BaseRepository } from './BaseRepository';
@@ -78,17 +78,36 @@ export interface ContexteTresorerie {
 }
 
 export class TresorerieRepository extends BaseRepository {
-  async createCaisse(filialeId: string, form: CaisseForm): Promise<string> {
-    const id = this.nouvelId();
-    const now = this.maintenant();
-    await this.db.execute(
-      `INSERT INTO caisses (id, code, nom, filiale_id, responsable, solde_actuel, est_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)`,
-      [id, form.code, form.nom, filialeId, form.responsable || null, now, now],
-    );
-    return id;
+  /**
+   * Ouvre une caisse, et y porte son solde initial s'il y en a un.
+   *
+   * La caisse naît **à zéro** : c'est ce que le serveur lui donne de toute
+   * façon (`ignorer_cumuls_envoyes`). Le solde initial entre ensuite par une
+   * ligne au journal, dans la même transaction, que le serveur ajoute au
+   * solde comme n'importe quelle autre. Écrire le montant dans
+   * `caisses.solde_actuel` aurait affiché la somme sur ce poste… et zéro
+   * partout ailleurs après la synchronisation.
+   *
+   * Un solde initial nul n'écrit rien : la caisse est vide, rien à journaliser.
+   */
+  createCaisse(filialeId: string, form: CaisseForm, utilisateurId: string | null = null): Promise<string> {
+    return this.db.writeTransaction(async (tx) => {
+      const id = this.nouvelId();
+      const now = this.maintenant();
+      await tx.execute(
+        `INSERT INTO caisses (id, code, nom, filiale_id, responsable, solde_actuel, est_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)`,
+        [id, form.code, form.nom, filialeId, form.responsable || null, now, now],
+      );
+      if (form.solde_initial > 0) {
+        await this.mouvementer(tx, { filialeId, utilisateurId }, id, 'RECETTE', CATEGORIE_SOLDE_INITIAL, form.solde_initial,
+          `Solde initial de la caisse ${form.nom}`, form.code);
+      }
+      return id;
+    });
   }
 
-  async updateCaisse(id: string, form: CaisseForm): Promise<void> {
+  /** Le solde n'est pas de ce formulaire : il ne bouge que par le journal. */
+  async updateCaisse(id: string, form: Pick<CaisseForm, 'code' | 'nom' | 'responsable'>): Promise<void> {
     await this.patch(this.db, 'caisses', id, { code: form.code, nom: form.nom, responsable: form.responsable || null });
   }
 

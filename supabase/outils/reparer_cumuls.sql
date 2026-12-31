@@ -3,6 +3,9 @@
 -- hors heures d'ouverture : les postes connectés recevront les valeurs corrigées.
 --
 --   psql "<connexion>" -f supabase/outils/reparer_cumuls.sql
+--
+-- Un règlement annulé ne compte pour rien (`annule_le is null`) : l'outil
+-- demande donc la migration 20261231000000, qui pose cette colonne.
 
 \set ON_ERROR_STOP on
 begin;
@@ -43,7 +46,7 @@ update public.clients c
                     sum(case when statut =  'ANNULEE' then coalesce(montant_percu, 0) - coalesce(monnaie, 0) else 0 end) as repris
                from public.ventes where client_id is not null group by client_id) v on v.client_id = tous.id
   left join (select client_id, sum(coalesce(montant, 0)) as reglements
-               from public.reglements_clients group by client_id) r on r.client_id = tous.id
+               from public.reglements_clients where annule_le is null group by client_id) r on r.client_id = tous.id
  where c.id = tous.id
    and (c.cumul_factures is distinct from coalesce(v.factures, 0)
         or c.cumul_reglements is distinct from round(coalesce(r.reglements, 0) - coalesce(v.repris, 0), 2));
@@ -58,7 +61,7 @@ update public.fournisseurs f
   left join (select fournisseur_id, sum(case when statut <> 'ANNULEE' then coalesce(total_recu_ttc, 0) else 0 end) as recu
                from public.commandes_fournisseurs where fournisseur_id is not null group by fournisseur_id) a on a.fournisseur_id = tous.id
   left join (select fournisseur_id, sum(coalesce(montant, 0)) as reglements
-               from public.reglements_fournisseurs group by fournisseur_id) r on r.fournisseur_id = tous.id
+               from public.reglements_fournisseurs where annule_le is null group by fournisseur_id) r on r.fournisseur_id = tous.id
  where f.id = tous.id
    and (f.cumul_factures is distinct from coalesce(a.recu, 0)
         or f.cumul_reglements is distinct from coalesce(r.reglements, 0));

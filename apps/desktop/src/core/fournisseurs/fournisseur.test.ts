@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { achatSchema, calculerDette, composerRelance, construireReleve, partRemiseRecue, statutApresReception, totalLigneCommande, totauxAchat, totauxCommande, valoriserReception } from './fournisseur';
+import { achatSchema, calculerDette, composerRelance, construireReleve, deltasPayeCommandes, partRemiseRecue, statutApresReception, totalLigneCommande, totauxAchat, totauxCommande, valoriserReception } from './fournisseur';
 import { repartirRemiseGlobale } from '../stock';
 
 describe('fournisseur', () => {
@@ -191,5 +191,28 @@ describe('valoriserReception avec remise de ligne', () => {
     );
     expect(r.lignes[0]?.cout_unitaire).toBe(1000);
     expect(r.total_ttc).toBe(4000);
+  });
+});
+
+describe('règlement corrigé ou annulé', () => {
+  it('le payé des bons suit : l’ancien bon perd, le nouveau gagne', () => {
+    expect(deltasPayeCommandes({ commande_id: 'b1', montant: 100000 }, { commande_id: 'b1', montant: 80000 })).toEqual(new Map([['b1', -20000]]));
+    expect(deltasPayeCommandes({ commande_id: 'b1', montant: 100000 }, { commande_id: 'b2', montant: 100000 })).toEqual(new Map([['b1', -100000], ['b2', 100000]]));
+    expect(deltasPayeCommandes({ commande_id: 'b1', montant: 100000 }, null)).toEqual(new Map([['b1', -100000]]));
+    expect(deltasPayeCommandes({ commande_id: null, montant: 100000 }, { commande_id: '', montant: 50000 })).toEqual(new Map());
+    expect(deltasPayeCommandes({ commande_id: 'b1', montant: 100000 }, { commande_id: 'b1', montant: 100000 })).toEqual(new Map());
+  });
+
+  it('un règlement annulé reste au relevé, contre-passé avec son motif', () => {
+    const releve = construireReleve(
+      { solde_initial: 300000, date_effet_solde: '2026-01-01' },
+      [],
+      [{ id: 'f1', numero: 'RGF-1', date_reglement: '2026-02-01', montant: 100000, type_reglement: 'VIREMENT', annule_le: '2026-02-03', motif_annulation: 'Virement rejeté' }],
+    );
+    expect(releve.map((l) => [l.libelle, l.credit, l.solde, l.etat])).toEqual([
+      ['Solde initial', 0, 300000, undefined],
+      ['Règlement (Virement) — annulé', 100000, 200000, 'ANNULE'],
+      ['Annulation du règlement : Virement rejeté', -100000, 300000, 'ANNULATION'],
+    ]);
   });
 });

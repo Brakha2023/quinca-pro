@@ -2,6 +2,9 @@
 -- LECTURE SEULE : à passer avant et après `reparer_cumuls.sql`.
 --
 --   psql "<connexion>" -f supabase/outils/verifier_cumuls.sql
+--
+-- Un règlement annulé ne compte pour rien (`annule_le is null`) : l'outil
+-- demande donc la migration 20261231000000, qui pose cette colonne.
 
 \pset pager off
 
@@ -50,7 +53,7 @@ select c.code, c.raison_sociale,
   ) v on v.client_id = c.id
   left join (
     select client_id, sum(coalesce(montant, 0)) as reglements
-      from public.reglements_clients group by client_id
+      from public.reglements_clients where annule_le is null group by client_id
   ) r on r.client_id = c.id
  where c.solde_actuel is distinct from round(coalesce(c.solde_initial, 0) + coalesce(v.factures, 0) - coalesce(r.reglements, 0) + coalesce(v.repris, 0), 2)
  order by abs(c.solde_actuel - round(coalesce(c.solde_initial, 0) + coalesce(v.factures, 0) - coalesce(r.reglements, 0) + coalesce(v.repris, 0), 2)) desc;
@@ -69,7 +72,7 @@ select f.code, f.raison_sociale,
   ) a on a.fournisseur_id = f.id
   left join (
     select fournisseur_id, sum(coalesce(montant, 0)) as reglements
-      from public.reglements_fournisseurs group by fournisseur_id
+      from public.reglements_fournisseurs where annule_le is null group by fournisseur_id
   ) r on r.fournisseur_id = f.id
  where f.solde_actuel is distinct from round(coalesce(f.solde_initial, 0) + coalesce(a.recu, 0) - coalesce(r.reglements, 0), 2)
  order by abs(f.solde_actuel - round(coalesce(f.solde_initial, 0) + coalesce(a.recu, 0) - coalesce(r.reglements, 0), 2)) desc;
@@ -91,10 +94,10 @@ select
                        sum(case when statut <> 'ANNULEE' then coalesce(total_ttc,0) else 0 end) f,
                        sum(case when statut =  'ANNULEE' then coalesce(montant_percu,0) - coalesce(monnaie,0) else 0 end) p
                   from public.ventes where client_id is not null group by client_id) v on v.client_id = c.id
-     left join (select client_id, sum(coalesce(montant,0)) r from public.reglements_clients group by client_id) g on g.client_id = c.id
+     left join (select client_id, sum(coalesce(montant,0)) r from public.reglements_clients where annule_le is null group by client_id) g on g.client_id = c.id
     where c.solde_actuel is distinct from round(coalesce(c.solde_initial,0) + coalesce(v.f,0) - coalesce(g.r,0) + coalesce(v.p,0), 2)) as clients_en_ecart,
   (select count(*) from public.fournisseurs f
      left join (select fournisseur_id, sum(case when statut <> 'ANNULEE' then coalesce(total_recu_ttc,0) else 0 end) a
                   from public.commandes_fournisseurs where fournisseur_id is not null group by fournisseur_id) c on c.fournisseur_id = f.id
-     left join (select fournisseur_id, sum(coalesce(montant,0)) r from public.reglements_fournisseurs group by fournisseur_id) g on g.fournisseur_id = f.id
+     left join (select fournisseur_id, sum(coalesce(montant,0)) r from public.reglements_fournisseurs where annule_le is null group by fournisseur_id) g on g.fournisseur_id = f.id
     where f.solde_actuel is distinct from round(coalesce(f.solde_initial,0) + coalesce(c.a,0) - coalesce(g.r,0), 2)) as fournisseurs_en_ecart;

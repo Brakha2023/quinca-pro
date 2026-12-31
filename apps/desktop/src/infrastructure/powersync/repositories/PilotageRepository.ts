@@ -269,6 +269,8 @@ export const TOP_DETTES_FOURNISSEURS_QUERY = `
  * où il a seulement payé, et un mois où il a seulement acheté, doivent tous
  * deux produire une barre. Une jointure les aurait fait disparaître.
  *
+ * Un règlement annulé n'a rien réglé : il est écarté, comme au compte.
+ *
  * Côté client, le facturé est le **ticket toutes taxes** : c'est ce qui est
  * porté à son compte, donc ce que le réglé doit rattraper. Une vente annulée
  * n'a jamais existé pour son compte, elle est écartée.
@@ -281,7 +283,7 @@ export const ACTIVITE_CLIENT_QUERY = `
     UNION ALL
     SELECT substr(r.date_reglement, 1, 7) AS cle, 0 AS facture, COALESCE(r.montant, 0) AS regle
       FROM reglements_clients r
-     WHERE r.client_id = ? AND r.date_reglement >= ?
+     WHERE r.client_id = ? AND r.date_reglement >= ? AND r.annule_le IS NULL
   )
   GROUP BY cle`;
 
@@ -305,6 +307,6 @@ export const ACTIVITE_FOURNISSEUR_QUERY = `
     UNION ALL
     SELECT substr(r.date_reglement, 1, 7) AS cle, 0 AS facture, COALESCE(r.montant, 0) AS regle
       FROM reglements_fournisseurs r
-     WHERE r.fournisseur_id = ? AND r.date_reglement >= ?
+     WHERE r.fournisseur_id = ? AND r.date_reglement >= ? AND r.annule_le IS NULL
   )
   GROUP BY cle`;

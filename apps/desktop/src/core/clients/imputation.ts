@@ -1,4 +1,5 @@
 import type { ImputationReglementClientRow } from '@quinca/shared-types';
+import { repartirDetteCompte } from '../commun/etatFactures';
 import { arrondirMontant, formaterFcfa } from '../commun/prix';
 import type { FactureClient } from './compte';
 
@@ -58,16 +59,14 @@ export function restesDusFactures(
   soldeClient: number,
 ): Map<string, number> {
   const impute = imputeParFacture(imputations);
-  const restes = new Map<string, number>();
-  let dette = Math.max(arrondirMontant(soldeClient), 0);
-  const recentesDabord = [...factures].sort((a, b) => b.date_vente.localeCompare(a.date_vente));
-  for (const f of recentesDabord) {
-    const aCredit = f.statut === 'ANNULEE' ? 0 : Math.max(arrondirMontant(f.reste_a_payer - (impute.get(f.id) ?? 0)), 0);
-    const reste = Math.min(aCredit, dette);
-    restes.set(f.id, reste);
-    dette = arrondirMontant(dette - reste);
-  }
-  return restes;
+  return repartirDetteCompte(
+    factures.map((f) => ({
+      id: f.id,
+      date: f.date_vente,
+      aCredit: f.statut === 'ANNULEE' ? 0 : arrondirMontant(f.reste_a_payer - (impute.get(f.id) ?? 0)),
+    })),
+    soldeClient,
+  );
 }
 
 /** Les factures dont il reste quelque chose à payer, avec ce reste, des plus anciennes aux plus récentes. */
@@ -81,6 +80,25 @@ export function facturesOuvertes<F extends FacturePourReste>(
     .map((f) => ({ ...f, reste_du: restes.get(f.id) ?? 0 }))
     .filter((f) => f.reste_du > 0)
     .sort((a, b) => a.date_vente.localeCompare(b.date_vente));
+}
+
+/**
+ * Les factures qu'un versement **qu'on modifie** peut régler : le compte tel
+ * qu'il serait sans lui — ses imputations retirées, son montant rendu à la
+ * dette. Sans ce retrait, la facture qu'il réglait paraîtrait déjà payée, par
+ * lui-même, et ne pourrait plus lui être imputée.
+ */
+export function facturesOuvertesSansVersement<F extends FacturePourReste>(
+  factures: readonly F[],
+  imputations: readonly ImputationClient[],
+  soldeClient: number,
+  versement: { id: string; montant: number },
+): Array<F & { reste_du: number }> {
+  return facturesOuvertes(
+    factures,
+    imputations.filter((i) => i.reglement_id !== versement.id),
+    arrondirMontant(soldeClient + versement.montant),
+  );
 }
 
 /**

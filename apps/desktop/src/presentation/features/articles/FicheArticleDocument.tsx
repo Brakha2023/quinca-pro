@@ -31,6 +31,12 @@ interface Props {
   ventes: VentesArticle;
   ventesMensuelles: VenteMois[];
   mouvements: MouvementVue[];
+  /**
+   * Période des mouvements choisie sur la fiche (« du … au … »), vide sans
+   * période : on imprime alors les derniers mouvements seulement (voir
+   * `mouvementsAImprimer`).
+   */
+  periodeMouvements: string;
   periode: string;
   onClose: () => void;
 }
@@ -48,7 +54,7 @@ const quantite = (valeur: number, unite: string) => `${valeur.toLocaleString('fr
 
 /** Rapport A4 d'un article : identification, tarifs, stock par dépôt, ventes et mouvements. */
 export default function FicheArticleDocument({
-  article, familleNom, filiale, stock, totaux, indicateurs, ventes, ventesMensuelles, mouvements, periode, onClose,
+  article, familleNom, filiale, stock, totaux, indicateurs, ventes, ventesMensuelles, mouvements, periodeMouvements, periode, onClose,
 }: Props) {
   return (
     <DocumentImprimable titre={`Fiche article — ${article.code}`} filiale={filiale} onClose={onClose}>
@@ -163,9 +169,17 @@ export default function FicheArticleDocument({
         </>
       )}
 
+      {periodeMouvements && mouvements.length === 0 && (
+        <>
+          <h2 style={{ fontSize: 12, textTransform: 'uppercase', margin: '10px 0 0' }}>Mouvements de stock {periodeMouvements}</h2>
+          <p style={{ margin: '4px 0', fontSize: 11 }}>Aucun mouvement sur cette période.</p>
+        </>
+      )}
       {mouvements.length > 0 && (
         <>
-          <h2 style={{ fontSize: 12, textTransform: 'uppercase', margin: '10px 0 0' }}>Derniers mouvements de stock</h2>
+          <h2 style={{ fontSize: 12, textTransform: 'uppercase', margin: '10px 0 0' }} data-testid="titre-mouvements-imprimes">
+            {periodeMouvements ? `Mouvements de stock ${periodeMouvements}` : 'Derniers mouvements de stock'}
+          </h2>
           <table>
             <thead>
               <tr><th>Date</th><th>Nature</th><th>Dépôt</th><th>Qté</th><th>Avant</th><th>Après</th><th>Référence</th></tr>
@@ -174,7 +188,7 @@ export default function FicheArticleDocument({
               {mouvements.map((m) => {
                 const type = (m.type ?? 'AJUSTEMENT') as TypeMouvementStock;
                 return (
-                  <tr key={m.id}>
+                  <tr key={m.id} data-testid="mouvement-imprime">
                     <td>{formaterDate(m.created_at)}</td>
                     <td>{LIBELLES_MOUVEMENT[type]}</td>
                     <td>{m.depot_nom ?? '—'}</td>

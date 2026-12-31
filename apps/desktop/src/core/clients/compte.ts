@@ -23,6 +23,13 @@ export interface LigneReleveClient {
   /** Avoir (acompte) disponible après l'opération : partie négative du solde. */
   disponibilite: number;
   solde: number;
+  /** Le versement dont la ligne est issue : c'est sur lui que portent « Modifier » et « Annuler ». */
+  reglementId?: string;
+  /**
+   * `ANNULE` : la ligne d'un versement depuis annulé, à sa date d'origine ;
+   * `ANNULATION` : la ligne qui le contre-passe, à la date de l'annulation.
+   */
+  etat?: 'ANNULE' | 'ANNULATION';
 }
 
 /**
@@ -56,17 +63,33 @@ export function designationVersement(
  * Relevé chronologique : solde d'ouverture, puis chaque facture (non annulée)
  * et chaque règlement, avec solde cumulé. Le solde final est la créance du
  * compte (négatif = avoir). Un versement imputé nomme les factures qu'il règle.
+ *
+ * Un versement **annulé** reste au relevé, à sa date, et une seconde ligne le
+ * contre-passe à la date de l'annulation, avec le motif : le solde de
+ * l'époque se relit tel qu'il était, et le solde final ne le compte plus —
+ * c'est ce que dit le serveur, qui l'a retiré du cumul.
  */
 export function construireReleveClient(
   client: Pick<Client, 'solde_initial' | 'date_effet_solde'>,
   factures: Array<Pick<FactureClient, 'numero' | 'date_vente' | 'total_ttc' | 'statut'> & { id?: string }>,
-  reglements: Array<Pick<ReglementClient, 'numero' | 'date_reglement' | 'montant' | 'type_reglement' | 'vente_id'> & { id?: string }>,
+  reglements: Array<Pick<ReglementClient, 'numero' | 'date_reglement' | 'montant' | 'type_reglement' | 'vente_id'> & {
+    id?: string; annule_le?: string | null; motif_annulation?: string | null;
+  }>,
   imputations: readonly Pick<ImputationClient, 'reglement_id' | 'vente_id'>[] = [],
 ): LigneReleveClient[] {
   const reglees = facturesRegleesParVersement(imputations, factures.filter((f): f is typeof f & { id: string } => Boolean(f.id)));
-  const evenements = [
+  const evenements: Array<Omit<LigneReleveClient, 'disponibilite' | 'solde'>> = [
     ...factures.filter((f) => f.statut !== 'ANNULEE').map((f) => ({ date: f.date_vente, piece: f.numero, designation: 'Facture', facture: f.total_ttc, reglement: 0 })),
-    ...reglements.map((r) => ({ date: r.date_reglement, piece: r.numero, designation: `${designationVersement(r, r.id ? reglees.get(r.id) : undefined)} (${LIBELLES_TYPE_REGLEMENT[r.type_reglement]})`, facture: 0, reglement: r.montant })),
+    ...reglements.flatMap((r) => {
+      const mode = LIBELLES_TYPE_REGLEMENT[r.type_reglement];
+      if (!r.annule_le) {
+        return [{ date: r.date_reglement, piece: r.numero, designation: `${designationVersement(r, r.id ? reglees.get(r.id) : undefined)} (${mode})`, facture: 0, reglement: r.montant, reglementId: r.id }];
+      }
+      return [
+        { date: r.date_reglement, piece: r.numero, designation: `Versement (${mode}) — annulé`, facture: 0, reglement: r.montant, reglementId: r.id, etat: 'ANNULE' as const },
+        { date: r.annule_le, piece: r.numero, designation: `Annulation du versement${r.motif_annulation ? ` : ${r.motif_annulation}` : ''}`, facture: 0, reglement: -r.montant, reglementId: r.id, etat: 'ANNULATION' as const },
+      ];
+    }),
   ].sort((a, b) => a.date.localeCompare(b.date));
   let solde = client.solde_initial;
   const releve: LigneReleveClient[] = [{ date: client.date_effet_solde ?? '', piece: '', designation: 'Solde initial', facture: 0, reglement: 0, disponibilite: Math.max(-solde, 0), solde }];
@@ -98,10 +121,12 @@ export interface VersementLettre {
  * reste est la disponibilité du versement.
  */
 export function lettrerVersements(
-  reglements: Array<Pick<ReglementClient, 'id' | 'date_reglement' | 'montant' | 'vente_id'>>,
+  tousReglements: Array<Pick<ReglementClient, 'id' | 'date_reglement' | 'montant' | 'vente_id'> & { annule_le?: string | null }>,
   factures: Array<Pick<FactureClient, 'id' | 'date_vente' | 'total_ttc' | 'statut'>>,
   imputations: readonly ImputationClient[] = [],
 ): VersementLettre[] {
+  // Un versement annulé n'apporte plus rien : il n'est pas lettré.
+  const reglements = tousReglements.filter((r) => !r.annule_le);
   // Une imputation sur une facture annulée ne paie plus rien : l'argent
   // redevient une avance, comme le solde du compte le dit déjà. Une facture
   // absente du poste (sortie de la fenêtre) garde, elle, ce qui lui a été imputé.

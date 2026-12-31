@@ -201,6 +201,73 @@ const texteContient = async (locator, attendu) => (await texteDe(locator)).inclu
   await doc.getByRole('button', { name: "Fermer l'aperçu" }).click();
   await page.keyboard.press('Escape');
 
+  console.log('Fiche article : mouvements par période, en pages');
+  // 34 mouvements : 10 vieux de quarante jours, 24 de cette semaine. De quoi
+  // remplir plus d'une page (25) et dépasser ce que la fiche imprime sans
+  // période (30).
+  const jourLocal = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  await page.evaluate(async (F) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    const { ArticlesRepository } = await import('/src/infrastructure/powersync/repositories/ArticlesRepository.ts');
+    const { articleFormSchema } = await import('/src/core/articles/index.ts');
+    const famille = await db.get('SELECT id FROM familles_articles WHERE filiale_id = ? LIMIT 1', [F]);
+    const aid = await new ArticlesRepository(db).create(F, articleFormSchema.parse({ code: 'vis-01', designation: 'Vis à bois', famille_id: famille.id, prix_achat: '50', prix_vente: '75' }));
+    const depot = await db.get('SELECT id FROM depots WHERE filiale_id = ? LIMIT 1', [F]);
+    for (let i = 0; i < 34; i += 1) {
+      const quand = new Date();
+      quand.setDate(quand.getDate() - (i < 10 ? 40 : (i % 5)));
+      quand.setHours(10, i, 0, 0);
+      await db.execute(`INSERT INTO mouvements_stock (id, article_id, depot_id, filiale_id, type, quantite, quantite_avant, quantite_apres, reference, created_at)
+        VALUES (?, ?, ?, ?, 'ENTREE_ACHAT', 1, ?, ?, ?, ?)`, [crypto.randomUUID(), aid, depot.id, F, i, i + 1, `BL-V${i + 1}`, quand.toISOString()]);
+    }
+  }, filialeId);
+
+  await page.locator('[data-testid="detail-VIS-01"]').click();
+  const ficheVis = page.locator('[role=dialog][aria-label="Vis à bois"]');
+  await ficheVis.waitFor();
+  const lignesMvt = ficheVis.locator('[data-testid=mouvements-article] tbody tr');
+  const compteMvt = ficheVis.getByTestId('pagination-mouvements-article-compte');
+  const attendreLignes = (n) => page.waitForFunction((attendu) => document.querySelectorAll('[role=dialog] [data-testid=mouvements-article] tbody tr').length === attendu, n);
+  await attendreLignes(25);
+  verifier((await texteDe(compteMvt)).includes('1 à 25 sur 34') && (await compteMvt.getAttribute('data-total')) === '34',
+    'mouvements : tous, les plus récents d’abord, vingt-cinq par page');
+  await ficheVis.getByTestId('pagination-mouvements-article-suivant').click();
+  await attendreLignes(9);
+  verifier((await texteDe(compteMvt)).includes('26 à 34 sur 34'), 'mouvements : la page suivante montre le reste');
+
+  // Une période ramène en première page, et ne garde que ses mouvements.
+  await ficheVis.getByTestId('mouvements-debut').fill(jourLocal(45));
+  await ficheVis.getByTestId('mouvements-fin').fill(jourLocal(35));
+  await attendreLignes(10);
+  verifier((await texteDe(compteMvt)).includes('10 mouvements') && (await ficheVis.getByTestId('pagination-mouvements-article-suivant').count()) === 0,
+    'période : les dix mouvements d’il y a quarante jours, sur une seule page');
+  verifier(await texteContient(ficheVis, `Mouvements de stock du ${jourLocal(45).split('-').reverse().join('/')}`), 'période : rappelée dans le titre de la liste');
+
+  await ficheVis.getByTestId('imprimer-fiche-article').click();
+  const docVis = page.locator('#zone-impression');
+  await docVis.locator('[data-testid=mouvement-imprime]').first().waitFor();
+  verifier((await docVis.locator('[data-testid=mouvement-imprime]').count()) === 10
+    && (await texteDe(docVis.getByTestId('titre-mouvements-imprimes'))).includes('Mouvements de stock du'),
+    'fiche imprimée : toute la période choisie, et la période dans son titre');
+  await docVis.getByRole('button', { name: "Fermer l'aperçu" }).click();
+
+  // Début après la fin : rien ne peut y tenir, et la fiche le dit.
+  await ficheVis.getByTestId('mouvements-debut').fill(jourLocal(1));
+  await ficheVis.getByTestId('mouvements-fin').fill(jourLocal(3));
+  await ficheVis.getByTestId('mouvements-periode-inversee').waitFor();
+  verifier((await texteDe(ficheVis.getByTestId('mouvements-article-vide'))).includes('Aucun mouvement sur cette période'), 'période à l’envers : signalée, liste vide expliquée');
+
+  await ficheVis.getByTestId('mouvements-toute-periode').click();
+  await attendreLignes(25);
+  verifier((await compteMvt.getAttribute('data-total')) === '34', '« Tous les mouvements » efface la période');
+  await ficheVis.getByTestId('imprimer-fiche-article').click();
+  await docVis.locator('[data-testid=mouvement-imprime]').first().waitFor();
+  verifier((await docVis.locator('[data-testid=mouvement-imprime]').count()) === 30
+    && (await texteDe(docVis.getByTestId('titre-mouvements-imprimes'))).includes('Derniers mouvements de stock'),
+    'fiche imprimée sans période : les trente derniers, pas tout l’historique');
+  await docVis.getByRole('button', { name: "Fermer l'aperçu" }).click();
+  await page.keyboard.press('Escape');
+
   console.log('Catalogue imprimé');
   // Un vrai catalogue, de la taille de celui de la maison : c'est ce volume
   // qui faisait apparaître le défaut (liste coupée à la hauteur de l'écran).

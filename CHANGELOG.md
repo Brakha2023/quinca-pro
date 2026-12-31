@@ -13,6 +13,120 @@ déployer les postes) · **Attention** (ce qui change pour les utilisateurs).
 
 ---
 
+## Prochain installeur — non encore produit
+
+Ce qui suit est fait et testé, mais n'est dans aucun installeur : l'installeur 1.5.0 du
+30 décembre ne le contient pas. Monter la version et dater cette section au prochain build.
+
+### Ajouté
+
+- **Les factures du compte, et leur règlement** (Clients → Compte client, Fournisseurs → Compte
+  fournisseur). Sous le relevé, une liste « Factures et règlements » donne pour chaque facture
+  son montant, ce qui est réglé, le reste dû et son état — *Réglée*, *Réglée en partie*, *Non
+  réglée*, *Annulée* — avec ce qui l'a payée :
+  - chez un client : la part payée au comptoir, chaque versement qui désigne la facture (numéro
+    et date), et la part couverte par les avances et versements libres du compte ;
+  - chez un fournisseur : chaque règlement qui désigne la facture, et la part couverte par les
+    acomptes et règlements globaux. Seule la marchandise reçue fait une facture : un bon pas
+    encore livré n'y figure pas.
+
+  Le reste dû est celui que montrent déjà la fenêtre de versement et la relance : le solde du
+  compte fait foi, et ce qui a été versé sans désigner de facture paie les plus anciennes
+  d'abord. Un filtre montre toutes les factures, celles qui restent à régler ou celles qui sont
+  réglées ; chez le client, la période du relevé s'applique aussi.
+- **Imprimer la liste** : l'état des factures, telle qu'elle est filtrée, avec le reste dû total.
+- **Réimprimer une facture avec sa situation** (bouton « Facture » de chaque ligne). La facture
+  ressort à l'identique — les chiffres du jour de la vente ou de la réception ne changent pas —,
+  coiffée de son état d'aujourd'hui (« FACTURE RÉGLÉE », « FACTURE RÉGLÉE EN PARTIE »,
+  « FACTURE NON RÉGLÉE ») et suivie d'un cadre « Situation du règlement » : les paiements reçus,
+  le total réglé et le reste dû au jour de l'édition. Elle s'ouvre en aperçu avant d'imprimer.
+- **Modifier ou annuler un versement client, un règlement fournisseur** (Clients → Compte client
+  et Historique des versements ; Fournisseurs → Compte fournisseur et Historique des
+  règlements). Deux boutons sur chaque ligne :
+  - **Modifier** : la pièce garde son numéro et prend les nouvelles valeurs — montant, mode,
+    caisse, référence ; en plus, la date et les factures réglées d'un versement client, le bon
+    payé d'un règlement fournisseur. Le compte bouge de l'écart. La caisse n'est pas réécrite :
+    sa ligne d'origine reste, et une ligne « Correction de règlement » datée du jour la rectifie
+    (deux lignes si la caisse change, ou si l'on passe des espèces à la banque). L'ancienne
+    saisie se relit au journal d'audit.
+  - **Annuler**, motif obligatoire : la pièce reste au compte, marquée « Annulé » avec son motif,
+    qui et quand, et sort des totaux. La créance du client (la dette envers le fournisseur)
+    remonte, les factures qu'elle réglait redeviennent dues, et la caisse est contre-passée par
+    une ligne « Annulation de règlement » datée du jour. Au relevé, la pièce reste à sa date,
+    barrée, et une ligne d'annulation la reprend à la date de l'annulation. Définitif.
+  - Ne se corrigent pas ici : une pièce déjà annulée, et le paiement fait au comptoir avec une
+    vente, qui se corrige en annulant la vente. Le serveur refuse les deux.
+- **Deux droits pour cela** : « Modifier ou annuler un versement client »
+  (`clients.corriger_reglement`) et « Modifier ou annuler un règlement fournisseur »
+  (`fournisseurs.corriger_reglement`). Le directeur et le gérant de filiale les reçoivent ; le
+  caissier, non. Sans le droit, les boutons n'apparaissent pas.
+- **Solde initial d'une caisse** (Trésorerie → Liste des caisses → Nouvelle caisse). Un champ
+  « Solde initial », groupé par milliers, dit ce que la caisse contient le jour où on l'ouvre
+  dans l'application ; vide, elle part de zéro. Le montant entre au journal comme première ligne
+  de la caisse, catégorie « Solde initial », signée de celui qui l'a créée, et la caisse s'affiche
+  aussitôt avec ce solde. Il ne se saisit qu'à la création : en modification, la fenêtre rappelle
+  le solde actuel, qui ne bouge plus que par les opérations (apport, retrait, transfert). Un
+  solde négatif est refusé. Pourquoi une ligne et non un chiffre sur la caisse : le serveur
+  recalcule le solde d'une caisse à partir de son journal et ignore celui qu'un poste lui envoie ;
+  un solde écrit sur la caisse aurait disparu des autres postes à la synchronisation.
+
+- **Mouvements d'un article par période, et en pages** (Catalogue → Détail d'un article). La
+  liste des mouvements de stock prend deux dates, « Du » et « Au », facultatives, jours compris
+  en entier ; la période est rappelée dans le titre, et « Tous les mouvements » l'efface. Elle se
+  lit par pages de 25, avec le total (« 1 à 25 sur 34 mouvements ») et le nombre par page à
+  choisir. Elle montrait jusqu'ici les 30 derniers mouvements, sans moyen d'aller plus loin. Une
+  date de début après la date de fin est signalée. La fiche imprimée suit : avec une période,
+  tous ses mouvements ; sans période, les 30 derniers comme avant.
+
+### Corrigé
+
+- **Reste à payer d'un bon reçu en partie.** Payer un bon de commande en le désignant comptait
+  le reste sur le total commandé, alors que la réception le compte sur ce qui a été reçu : un
+  bon livré à moitié et payé pour sa moitié affichait encore l'autre moitié à payer. Les deux
+  comptent maintenant sur le reçu.
+- **Le pied des listes A4 partait seul sur une feuille de plus**, dans tous les menus (relevés,
+  journaux, états du stock, listes de comptes, tableau des droits…). Une liste de trois lignes
+  sortait sur deux feuilles, la seconde ne portant que les entêtes et la ligne de pied ; et sur
+  une longue liste, ce pied d'identification n'était répété sur aucune feuille. Cause : le
+  moteur d'impression de Chromium, donc de WebView2 sous Windows, ne répète plus les pieds de
+  tableau dès que la feuille de style nomme une page (`page: a4-portrait`), et aucune règle CSS
+  ne le contourne. Le format du papier — ticket, A4 debout, A4 couchée, écran imprimé par Ctrl+P —
+  se choisit désormais au moment d'imprimer (`formatPage.ts`), sans page nommée : une liste
+  courte tient sur sa feuille et le pied revient au bas de chaque feuille. Marges et
+  orientation inchangées.
+
+### Base de données — à appliquer avant de déployer les postes
+
+1. `20261231000000_corriger_reglements.sql` — sur `reglements_clients` et
+   `reglements_fournisseurs` : l'annulation (`annule_le`, `annule_par`, `motif_annulation`,
+   motif exigé) et la trace de la dernière modification (`modifie_le`, `modifie_par`). Le serveur
+   refuse (`23514`) de modifier une pièce annulée, et d'annuler ou de changer le montant d'un
+   paiement fait au comptoir avec une vente. Les cumuls des clients et des fournisseurs suivent
+   désormais aussi la **modification** d'une pièce — ils ne suivaient que sa création et son
+   effacement — et ne comptent plus les pièces annulées. Les deux droits sont donnés aux rôles
+   livrés directeur et gérant. Rejouable. Sans elle, un poste à jour qui corrige un règlement
+   envoie des colonnes que le serveur ne connaît pas : l'envoi est réessayé et retient la file
+   d'envoi du poste derrière lui jusqu'à ce que la migration soit appliquée (le bandeau du
+   schéma le signale).
+2. Outils `supabase/outils/verifier_cumuls.sql` et `reparer_cumuls.sql` : ils écartent les
+   règlements annulés, et demandent donc cette migration.
+
+Aucune règle de synchronisation à changer : les colonnes nouvelles suivent `SELECT *`. Le solde
+initial d'une caisse ne demande rien au serveur : c'est une ligne de journal ordinaire, que le
+calcul existant du solde (`cumuls_serveur`) prend en compte.
+
+### Attention
+
+- **Mettre à jour tous les postes** après la migration. Un poste resté en 1.5.0 fonctionne, mais
+  montre une pièce annulée comme un règlement ordinaire dans ses relevés et son lettrage ; les
+  soldes, eux, viennent du serveur et restent justes.
+- Les **rôles sur mesure** ne reçoivent pas les deux droits d'office : les cocher dans
+  Paramètres → Rôles pour qui doit corriger.
+- Un poste resté en 1.5.0 affiche la ligne de solde initial d'une caisse ouverte ailleurs sous
+  son code nu, `SOLDE_INITIAL`, au lieu de « Solde initial ». Le montant et le solde sont justes.
+
+---
+
 ## 1.5.0 — 30 décembre 2026
 
 Deux chantiers font cette version. **Le superadministrateur tient la maison depuis

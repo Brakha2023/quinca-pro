@@ -10,6 +10,7 @@ import { FactureAchatImprimable } from './FactureAchatDocument';
 import FournisseurFormModal from './FournisseurFormModal';
 import ReglementFournisseurModal from './ReglementFournisseurModal';
 import { useAchatsFournisseur, useFournisseur, useReglementsFournisseur } from './hooks';
+import { MarqueCorrection } from '../../components/compte/CorrectionReglement';
 
 function Kpi({ label, value, tone = 'text-neutral-900' }: { label: string; value: string; tone?: string }) {
   return <div className="bg-neutral-50 rounded-lg p-3 border border-neutral-200"><p className="text-xs text-neutral-500">{label}</p><p className={`text-lg font-bold font-mono ${tone}`}>{value}</p></div>;
@@ -55,7 +56,7 @@ export default function FournisseurDetailsModal({ filialeId, filiale, fournisseu
             {reglements.length === 0 ? <p className="text-sm text-neutral-400">Aucun règlement.</p> : (
               <table className="tableau text-sm"><thead className="bg-neutral-50 text-xs uppercase text-neutral-600"><tr><th className="px-3 py-2 text-left">Numéro</th><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Mode</th><th className="px-3 py-2 text-left">Caisse</th><th className="px-3 py-2 text-left">Référence</th><th className="px-3 py-2 text-right">Montant</th></tr></thead>
                 <tbody className="divide-y divide-neutral-100">{reglements.map((r) => (
-                  <tr key={r.id}><td className="px-3 py-2 font-mono">{r.numero}</td><td className="px-3 py-2">{formaterDate(r.date_reglement)}</td><td className="px-3 py-2">{LIBELLES_TYPE_REGLEMENT[r.type_reglement]}</td><td className="px-3 py-2 text-neutral-600">{r.caisse_nom ?? '—'}</td><td className="px-3 py-2 text-neutral-600">{r.reference ?? '—'}</td><td className="px-3 py-2 text-right font-mono text-green-700">{formaterFcfa(r.montant)}</td></tr>
+                  <tr key={r.id} className={r.annule_le ? 'text-neutral-500' : ''}><td className="px-3 py-2 font-mono whitespace-nowrap">{r.numero}<MarqueCorrection {...r} /></td><td className="px-3 py-2">{formaterDate(r.date_reglement)}</td><td className="px-3 py-2">{LIBELLES_TYPE_REGLEMENT[r.type_reglement]}</td><td className="px-3 py-2 text-neutral-600">{r.caisse_nom ?? '—'}</td><td className="px-3 py-2 text-neutral-600">{r.reference ?? '—'}</td><td className={`px-3 py-2 text-right font-mono ${r.annule_le ? 'line-through' : 'text-green-700'}`}>{formaterFcfa(r.montant)}</td></tr>
                 ))}</tbody></table>
             )}
           </section>

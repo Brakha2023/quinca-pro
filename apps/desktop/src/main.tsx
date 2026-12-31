@@ -7,7 +7,12 @@ import { surveillerHorlogeServeur } from './infrastructure/supabase/horlogeServe
 import { AuthProvider } from './presentation/auth/AuthProvider';
 import { ConfirmationProvider } from './presentation/confirmation/ConfirmationProvider';
 import { NotificationsProvider } from './presentation/notifications/NotificationsProvider';
+import { installerFormatImpression } from './presentation/components/print/formatPage';
 import './index.css';
+
+// Le format du papier (ticket, A4 debout ou couchée, écran) se choisit à
+// chaque impression, y compris par Ctrl+P : voir `formatPage.ts`.
+installerFormatImpression();
 
 // Chaque jeton signé par Supabase dit l'heure du serveur : on en profite pour
 // vérifier celle du poste, dont toutes les pièces tirent leur date.

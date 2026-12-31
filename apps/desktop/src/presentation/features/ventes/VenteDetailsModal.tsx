@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import { ArrowUturnLeftIcon, DocumentTextIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
-import {
-  LIBELLES_MODE_PAIEMENT, LIBELLES_STATUT_VENTE, avoirClient, lignesFactureDepuisVente,
-  recapVenteEnregistree, venteModifiable, venteRouvrable,
-} from '../../../core/ventes';
+import { LIBELLES_MODE_PAIEMENT, LIBELLES_STATUT_VENTE, venteModifiable, venteRouvrable } from '../../../core/ventes';
 import type { ModePaiement, StatutVente } from '@quinca/shared-types';
 import { imprimerQuandPret } from '../../components/print/imprimer';
 import Bouton from '../../components/ui/Bouton';
@@ -15,6 +12,7 @@ import { useDepots } from '../articles/hooks';
 import { useClient } from '../clients/hooks';
 import FactureVente from '../pos/FactureVente';
 import AnnulationVenteModal from './AnnulationVenteModal';
+import { proprietesFactureVente } from './factureEnregistree';
 import VenteEditionModal from './VenteEditionModal';
 import { VentesRepository } from '../../../infrastructure/powersync/repositories/VentesRepository';
 import { useRepository } from '../../hooks/useRepository';
@@ -60,6 +58,7 @@ export default function VenteDetailsModal({ vente, filialeId, peutValider, peutA
   const [facture, setFacture] = useState(false);
   const [correction, setCorrection] = useState(false);
   const statut = (vente.statut ?? 'EN_ATTENTE') as StatutVente;
+  const proprietesFacture = facture ? proprietesFactureVente(vente, lignes, client, (id) => depots.find((d) => d.id === id)?.nom ?? '', filiale) : null;
   // Une vente sans date n'est pas une facture : rien à rééditer.
   const dateVente = vente.date_vente ? new Date(vente.date_vente) : null;
 
@@ -170,20 +169,7 @@ export default function VenteDetailsModal({ vente, filialeId, peutValider, peutA
       {correction && (
         <VenteEditionModal vente={vente} filialeId={filialeId} onClose={() => { setCorrection(false); onClose(); }} />
       )}
-      {facture && dateVente && (
-        <FactureVente
-          numero={vente.numero ?? ''}
-          numeroCourt={vente.numero_court}
-          date={dateVente}
-          vendeur={[vente.utilisateur_prenom, vente.utilisateur_nom].filter(Boolean).join(' ')}
-          client={client}
-          lignes={lignesFactureDepuisVente(lignes, (id) => depots.find((d) => d.id === id)?.nom ?? '')}
-          recap={recapVenteEnregistree(vente, avoirClient(client))}
-          modePaiement={(vente.mode_paiement ?? 'ESPECES') as ModePaiement}
-          filiale={{ nom: filiale?.nom ?? 'QuincaPro', adresse: filiale?.adresse, telephone: filiale?.telephone }}
-          mention={statut === 'ANNULEE' ? 'FACTURE ANNULÉE' : undefined}
-        />
-      )}
+      {facture && proprietesFacture && <FactureVente {...proprietesFacture} />}
     </Modal>
   );
 }

@@ -310,6 +310,47 @@ const texteDe = async (page, selecteur) => (await page.textContent(selecteur)).r
   verifier(feuilleDepenses.length === 3 && feuilleDepenses.every((l) => l.Sens === 'Sortie'), 'export Excel des dépenses : les trois sorties de la période');
   verifier(ventilation.length === 3 && ventilation.reduce((t, l) => t + l.Montant, 0) === 140000, 'export Excel des dépenses : seconde feuille, ventilation par catégorie');
 
+  // Nouvelle caisse avec un solde initial : il entre au journal comme première
+  // ligne, et non dans `caisses.solde_actuel` — le serveur remet celui-ci à
+  // zéro et le recalcule à partir du journal.
+  console.log('Solde initial d’une caisse');
+  await sousMenu.getByRole('link', { name: 'Liste des caisses' }).click();
+  await page.getByTestId('nouvelle-caisse').click();
+  await page.locator('#caisse-form input[name=code]').fill('c04');
+  await page.locator('#caisse-form input[name=nom]').fill('Caisse annexe');
+  await page.getByTestId('solde-initial-caisse').fill('75000');
+  verifier((await page.getByTestId('solde-initial-caisse').inputValue()).replace(/\s/g, ' ') === '75 000', 'solde initial : groupé par milliers pendant la frappe');
+  await page.getByRole('button', { name: 'Créer' }).click();
+  await page.getByText(/Caisse Caisse annexe créée, solde initial 75\s000 F\./).waitFor();
+  await page.locator('[data-testid=caisse-C04]', { hasText: '75 000 F' }).waitFor();
+  verifier(true, 'liste : la nouvelle caisse paraît avec son solde initial');
+
+  const fonds = await page.evaluate(async () => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    const c = await db.get("SELECT id, solde_actuel FROM caisses WHERE code = 'C04'");
+    const lignes = await db.getAll('SELECT type, categorie, montant, reference, utilisateur_id FROM mouvements_tresorerie WHERE caisse_id = ?', [c.id]);
+    return { c, lignes };
+  });
+  verifier(fonds.c.solde_actuel === 75000 && fonds.lignes.length === 1 && fonds.lignes[0].type === 'RECETTE'
+    && fonds.lignes[0].categorie === 'SOLDE_INITIAL' && fonds.lignes[0].montant === 75000 && fonds.lignes[0].reference === 'C04'
+    && fonds.lignes[0].utilisateur_id === userId,
+    'base : une seule ligne au journal, « Solde initial », signée de celui qui ouvre la caisse');
+
+  // Le journal « Toutes les caisses » montre déjà la ligne : on attend que le
+  // filtre ait réduit le journal à la seule caisse annexe.
+  await page.locator('[data-testid=filtre-caisse]').selectOption({ label: 'Caisse annexe' });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=ligne-journal]').length === 1);
+  verifier((await texteDe(page, '[data-testid=ligne-journal]')).includes('Solde initial'), 'journal : la caisse s’ouvre sur sa ligne « Solde initial »');
+  await page.locator('[data-testid=solde-actuel]', { hasText: '75 000 F' }).waitFor();
+  verifier(true, 'journal : solde actuel de la caisse annexe = son solde initial');
+
+  // En modification, le solde ne se retape pas : il bouge par les opérations.
+  await page.getByTestId(`modifier-caisse-${fonds.c.id}`).click();
+  await page.getByTestId('note-solde-caisse').waitFor();
+  verifier((await page.getByTestId('solde-initial-caisse').count()) === 0, 'modifier une caisse : pas de champ « Solde initial »');
+  verifier((await texteDe(page, '[data-testid=note-solde-caisse]')).includes('75 000 F'), 'modifier une caisse : le solde actuel est rappelé');
+  await page.getByRole('button', { name: 'Annuler' }).click();
+
   if (erreurs.length) throw new Error(`Erreurs console :\n${erreurs.join('\n')}`);
   console.log('\nTrésorerie : OK');
   await browser.close();

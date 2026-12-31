@@ -76,6 +76,7 @@ export const CATALOGUE_PERMISSIONS: ModulePermissions[] = [
       { code: 'clients.lire', libelle: 'Consulter les clients' },
       { code: 'clients.ecrire', libelle: 'Créer et modifier les clients' },
       { code: 'clients.reglement', libelle: 'Encaisser un règlement client' },
+      { code: 'clients.corriger_reglement', libelle: 'Modifier ou annuler un versement client' },
       { code: 'clients.proforma', libelle: 'Établir une facture proforma' },
     ],
   },
@@ -87,6 +88,7 @@ export const CATALOGUE_PERMISSIONS: ModulePermissions[] = [
       { code: 'fournisseurs.ecrire', libelle: 'Créer et modifier les fournisseurs' },
       { code: 'fournisseurs.commande', libelle: 'Passer et réceptionner une commande' },
       { code: 'fournisseurs.reglement', libelle: 'Payer un fournisseur' },
+      { code: 'fournisseurs.corriger_reglement', libelle: 'Modifier ou annuler un règlement fournisseur' },
     ],
   },
   {

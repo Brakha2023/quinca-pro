@@ -15,6 +15,13 @@ export const caisseFormSchema = z.object({
   code: z.string().trim().min(1, 'Code obligatoire').max(10).transform((s) => s.toUpperCase()),
   nom: z.string().trim().min(1, 'Nom obligatoire').max(60),
   responsable: z.string().trim().max(60).optional().default(''),
+  /**
+   * L'argent déjà dans la caisse le jour où on l'ouvre dans l'application.
+   * Lu **à la création seulement** : il entre au journal comme première ligne
+   * (`CATEGORIE_SOLDE_INITIAL`). Ensuite le solde ne se saisit plus, il bouge
+   * par les opérations — un solde retapé effacerait ce qui l'explique.
+   */
+  solde_initial: z.coerce.number().int('Montant en francs, sans centimes').min(0, 'Une caisse ne commence pas à découvert').default(0),
 });
 export type CaisseForm = z.infer<typeof caisseFormSchema>;
 export type CaisseFormInput = z.input<typeof caisseFormSchema>;
@@ -32,6 +39,17 @@ export function caisseFromRow(row: CaisseRow): Caisse {
  */
 export const CATEGORIES_RECETTE = ['APPORT', 'REMBOURSEMENT', 'AUTRE_RECETTE'] as const;
 export const CATEGORIES_DEPENSE = ['TRANSPORT', 'FOURNITURES', 'LOYER', 'SALAIRE', 'ELECTRICITE_EAU', 'ENTRETIEN', 'REPAS', 'AUTRE_DEPENSE'] as const;
+
+/**
+ * Le solde initial d'une caisse, saisi à sa création.
+ *
+ * Il n'a pas de colonne à lui : le serveur calcule le solde d'une caisse en
+ * ajoutant chaque ligne de son journal (`cumuler_mouvement_tresorerie`), et
+ * refuse le solde qu'un poste lui envoie (`ignorer_cumuls_envoyes`). Une
+ * caisse qui arrive avec de l'argent dedans le reçoit donc par une ligne au
+ * journal, comme tout le reste : c'est elle qui ouvre l'historique de la caisse.
+ */
+export const CATEGORIE_SOLDE_INITIAL = 'SOLDE_INITIAL';
 
 /** Catégories propres aux sections du module (jamais saisies à la main dans « Dépense »). */
 export const CATEGORIE_VERSEMENT = 'VERSEMENT';
@@ -53,6 +71,20 @@ export const CATEGORIE_REOUVERTURE_VENTE = 'REOUVERTURE_VENTE';
  * rentrer l'argent, et la caisse ne gagne pas une recette en silence.
  */
 export const CATEGORIE_REOUVERTURE_DEPENSE = 'REOUVERTURE_DEPENSE';
+
+/**
+ * Rectifications de la caisse quand un règlement est modifié ou annulé
+ * (migration `corriger_reglements`). La ligne d'origine du règlement reste au
+ * journal, qui ne s'efface pas : ces lignes la corrigent, datées du jour de la
+ * correction et portant le numéro du règlement. Une annulation reprend le
+ * montant en sens inverse ; une modification écrit l'écart, ou reprend
+ * l'ancien et écrit le nouveau quand la caisse ou la nature du mode change
+ * (voir `ecrituresCorrectionReglement`).
+ */
+export const CATEGORIE_ANNULATION_REGLEMENT_CLIENT = 'ANNULATION_REGLEMENT_CLIENT';
+export const CATEGORIE_CORRECTION_REGLEMENT_CLIENT = 'CORRECTION_REGLEMENT_CLIENT';
+export const CATEGORIE_ANNULATION_REGLEMENT_FOURNISSEUR = 'ANNULATION_REGLEMENT_FOURNISSEUR';
+export const CATEGORIE_CORRECTION_REGLEMENT_FOURNISSEUR = 'CORRECTION_REGLEMENT_FOURNISSEUR';
 
 /**
  * Les catégories dont la **somme signée** dit ce que la caisse détient au titre
@@ -79,7 +111,9 @@ export const LIBELLES_CATEGORIE: Record<string, string> = {
   // versée en caisse —, mais des mouvements d'avant le portent : sans libellé,
   // le journal afficherait le code nu.
   CORRECTION_VENTE: 'Correction de vente', REOUVERTURE_VENTE: 'Réouverture de vente',
-  REOUVERTURE_DEPENSE: 'Réouverture de dépense',
+  REOUVERTURE_DEPENSE: 'Réouverture de dépense', SOLDE_INITIAL: 'Solde initial',
+  ANNULATION_REGLEMENT_CLIENT: 'Annulation de règlement client', CORRECTION_REGLEMENT_CLIENT: 'Correction de règlement client',
+  ANNULATION_REGLEMENT_FOURNISSEUR: 'Annulation de règlement fournisseur', CORRECTION_REGLEMENT_FOURNISSEUR: 'Correction de règlement fournisseur',
   TRANSFERT_CAISSE: 'Transfert entre caisses', TRANSFERT_FILIALE: 'Transfert inter-filiale', VERSEMENT: 'Versement', RETRAIT: 'Retrait d’espèces', AVANCE_SALAIRE: 'Avance sur salaire', APPORT: 'Apport de fonds', REMBOURSEMENT: 'Remboursement', AUTRE_RECETTE: 'Autre recette',
   TRANSPORT: 'Transport', FOURNITURES: 'Fournitures', LOYER: 'Loyer', SALAIRE: 'Salaires', ELECTRICITE_EAU: 'Électricité / eau', ENTRETIEN: 'Entretien', REPAS: 'Repas', AUTRE_DEPENSE: 'Autre dépense',
 };

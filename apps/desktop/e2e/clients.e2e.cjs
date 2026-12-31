@@ -1,5 +1,5 @@
 // Scénario Clients : règlement atomique sur la base locale, puis parcours UI.
-const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./browser.cjs');
+const { ouvrirNavigateur, simulerSession, verifier, feuillesImprimees, BASE_URL } = require('./browser.cjs');
 
 (async () => {
   const { browser, page, erreurs } = await ouvrirNavigateur();
@@ -158,6 +158,11 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   // d'elle-même, personne n'a eu à le demander.
   verifier((await page.getAttribute('#zone-impression .document', 'data-orientation')) === 'paysage',
     'feuille des comptes clients : couchée d’elle-même, le tableau débordant en portrait');
+  // Deux clients tiennent sur une feuille. Le pied partait seul sur une
+  // seconde, tant qu'une page nommée réglait le format (voir `formatPage.ts`).
+  const comptesImprimes = await feuillesImprimees(page);
+  verifier(comptesImprimes.pages === 1 && comptesImprimes.paysage,
+    `feuille des comptes clients : une seule feuille couchée, pied compris (${comptesImprimes.pages} feuille(s))`);
   await page.keyboard.press('Escape');
 
   await sousMenu.getByRole('link', { name: 'Historique des versements' }).click();
@@ -177,6 +182,50 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   const recuTexte = (await recuFactures.textContent()).replace(/[\u202f\u00a0]/g, ' ');
   verifier(recuTexte.includes(r.venteNumero) && recuTexte.includes('20 000 F'), 'reçu du versement imputé : la facture réglée et le montant imputé');
   await page.keyboard.press('Escape');
+
+  console.log('Compte client : les factures et leur règlement');
+  // La facture de 55 000 : 20 000 par le versement imputé, 5 000 par l'avoir
+  // du compte ; il reste 30 000, le solde du compte.
+  await page.goto(`${BASE_URL}/#/clients/compte?id=${r.clientId}`);
+  const factureCompte = page.locator(`[data-testid=facture-compte][data-numero="${r.venteNumero}"]`);
+  // Les imputations se lisent après les factures : la ligne se complète.
+  await factureCompte.locator('text=/Versement REG-/').waitFor();
+  const texteFactureCompte = await montantTexte(factureCompte);
+  verifier((await factureCompte.getAttribute('data-statut')) === 'PARTIELLE' && texteFactureCompte.includes('Réglée en partie')
+    && texteFactureCompte.includes('30 000 F') && /Versement REG-\S+ du \d{2}\/\d{2}\/\d{4} · 20 000 F/.test(texteFactureCompte)
+    && texteFactureCompte.includes('Avances et versements du compte · 5 000 F'),
+    `compte client : la facture « réglée en partie », reste 30 000, le versement imputé et l’avoir nommés (${texteFactureCompte})`);
+  await page.getByTestId('filtre-factures-compte').selectOption('REGLEES');
+  await factureCompte.waitFor({ state: 'detached' });
+  await page.getByTestId('filtre-factures-compte').selectOption('A_REGLER');
+  await factureCompte.waitFor();
+  verifier((await montantTexte(page.getByTestId('total-reste-factures'))).includes('30 000 F'), 'filtre « À régler » : la facture, et le reste dû total de 30 000');
+  await page.getByTestId('imprimer-factures-compte').click();
+  const etatImprime = page.locator('#zone-impression [data-testid=document-factures-compte]');
+  await etatImprime.waitFor();
+  const texteEtat = await montantTexte(etatImprime);
+  verifier(texteEtat.includes(r.venteNumero) && texteEtat.includes('Réglée en partie') && texteEtat.includes('30 000 F'),
+    'état des factures imprimable : la facture, son état et son reste dû');
+  const etatFeuilles = await feuillesImprimees(page);
+  verifier(etatFeuilles.pages === 1, `état des factures : une seule feuille, pied compris (${etatFeuilles.pages} feuille(s))`);
+  await page.keyboard.press('Escape');
+  await etatImprime.waitFor({ state: 'detached' });
+  await factureCompte.getByTestId('imprimer-facture-compte').click();
+  await page.locator('#zone-impression .facture-entete').waitFor();
+  await page.locator('#zone-impression [data-entete=pret]').waitFor();
+  const mentionFacture = await page.textContent('#zone-impression [data-testid=facture-mention]');
+  const resteSituation = await montantTexte(page.locator('#zone-impression [data-testid=situation-reste]'));
+  verifier(mentionFacture === 'FACTURE RÉGLÉE EN PARTIE' && resteSituation.includes('30 000 F')
+    && (await page.locator('#zone-impression [data-testid=situation-paiement]').count()) === 2,
+    `facture rééditée depuis le compte : « ${mentionFacture} », situation avec ses 2 paiements et le reste dû (${resteSituation})`);
+  const factureFeuilles = await feuillesImprimees(page);
+  verifier(factureFeuilles.pages === 1 && !factureFeuilles.paysage,
+    `facture rééditée : une feuille A4 debout (${factureFeuilles.pages} feuille(s))`);
+  await page.keyboard.press('Escape');
+  await page.locator('#zone-impression').waitFor({ state: 'detached' });
+  verifier(true, 'Échap ferme l’aperçu de la facture');
+  // Sans aperçu ouvert, Ctrl+P imprime l'écran lui-même : feuille couchée.
+  verifier((await feuillesImprimees(page)).paysage, 'Ctrl+P sur l’écran du compte : feuille couchée');
 
   await sousMenu.getByRole('link', { name: 'Proforma à facture' }).click();
   await page.locator('tbody tr', { hasText: 'Facturée' }).waitFor();
@@ -365,6 +414,108 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
     'import : l’avance « +25000 » du fichier est négative en base, et un code est attribué quand le fichier n’en donne pas');
   verifier(repris.connue.solde_initial === 50000,
     'import : la fiche déjà au répertoire est reconnue malgré l’accent, et n’est pas écrasée');
+
+  console.log('Facture réglée après un versement sur le compte');
+  // Les 30 000 qui restent, versés en désignant la facture : elle est réglée.
+  const solde = await page.evaluate(async ({ F, U, clientId, venteId }) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    const { ClientsRepository } = await import('/src/infrastructure/powersync/repositories/ClientsRepository.ts');
+    const { reglementFormSchema } = await import('/src/core/clients/index.ts');
+    await new ClientsRepository(db).enregistrerReglement({ filialeId: F, utilisateurId: U }, clientId,
+      reglementFormSchema.parse({ montant: 30000, type_reglement: 'ESPECES', caisse_id: 'caisse-1' }), null, [{ vente_id: venteId, montant: 30000 }]);
+    return (await db.get('SELECT solde_actuel FROM clients WHERE id = ?', [clientId])).solde_actuel;
+  }, { F: filialeId, U: userId, clientId: r.clientId, venteId: r.venteId });
+  await page.goto(`${BASE_URL}/#/clients/compte?id=${r.clientId}`);
+  const factureReglee = page.locator(`[data-testid=facture-compte][data-numero="${r.venteNumero}"][data-statut=REGLEE]`);
+  await factureReglee.waitFor();
+  verifier(solde === 0 && (await montantTexte(factureReglee)).includes('Réglée'), 'versement du reste : la facture passe « Réglée » dans le compte');
+  await factureReglee.getByTestId('imprimer-facture-compte').click();
+  await page.locator('#zone-impression [data-entete=pret]').waitFor();
+  verifier((await page.textContent('#zone-impression [data-testid=facture-mention]')) === 'FACTURE RÉGLÉE'
+    && (await montantTexte(page.locator('#zone-impression [data-testid=situation-reste]'))).includes('0 F')
+    && (await page.locator('#zone-impression [data-testid=situation-paiement]').count()) === 3,
+    'facture rééditée : « FACTURE RÉGLÉE », reste dû 0, les deux versements et l’avoir');
+  await page.keyboard.press('Escape');
+  await page.locator('#zone-impression').waitFor({ state: 'detached' });
+
+  console.log('Versement modifié, puis annulé');
+  // Le versement de 30 000 qui vient de solder la facture.
+  const lire = (clientId) => page.evaluate(async (clientId) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    const v = await db.get('SELECT id, numero, montant, modifie_le, annule_le, motif_annulation FROM reglements_clients WHERE client_id = ? ORDER BY created_at DESC LIMIT 1', [clientId]);
+    return {
+      v,
+      solde: (await db.get('SELECT solde_actuel FROM clients WHERE id = ?', [clientId])).solde_actuel,
+      caisse: (await db.get("SELECT solde_actuel FROM caisses WHERE id = 'caisse-1'")).solde_actuel,
+      imputations: await db.getAll('SELECT montant FROM imputations_reglements_clients WHERE reglement_id = ?', [v.id]),
+      corrections: await db.getAll("SELECT type, categorie, montant, reference FROM mouvements_tresorerie WHERE categorie IN ('CORRECTION_REGLEMENT_CLIENT', 'ANNULATION_REGLEMENT_CLIENT') ORDER BY created_at"),
+    };
+  }, clientId);
+  const avant = await lire(r.clientId);
+  const numeroCorrige = avant.v.numero;
+  await page.getByTestId(`modifier-reglement-${numeroCorrige}`).click();
+  await page.getByRole('dialog').getByText(`Modifier le versement ${numeroCorrige}`).waitFor();
+  // Ses factures arrivent cochées, une fois ses imputations lues.
+  await page.waitForFunction((sel) => document.querySelector(sel)?.checked === true, `[data-testid="imputer-${r.venteNumero}"]`);
+  // Sa caisse se pose une fois la liste des caisses arrivée.
+  await page.waitForFunction(() => document.querySelector('#reglement-form select[name=caisse_id]')?.value === 'caisse-1');
+  verifier((await page.locator('#reglement-form input[name=montant]').inputValue()) === '30000'
+    && (await page.getByTestId(`montant-imputation-${r.venteNumero}`).inputValue()).replace(/\D/g, '') === '30000',
+    'modifier : le versement s’ouvre sur son montant, sa caisse, sa facture cochée avec ses 30 000');
+  await page.locator('#reglement-form input[name=montant]').fill('10000');
+  await page.getByTestId('resume-imputation').getByText(/Imputé sur les factures : 10\s000/).waitFor();
+  verifier((await montantTexte(page.getByTestId('solde-apres-reglement'))).includes('20 000 F'),
+    'modifier : le solde annoncé se compte sans le versement d’origine (30 000 − 10 000 = 20 000 dus)');
+  await page.getByTestId('valider-reglement').click();
+  await page.locator('[aria-live]', { hasText: `Versement ${numeroCorrige} modifié` }).waitFor();
+  const modifie = await lire(r.clientId);
+  verifier(modifie.v.numero === numeroCorrige && modifie.v.montant === 10000 && modifie.v.modifie_le && modifie.solde === 20000
+    && modifie.imputations.length === 1 && modifie.imputations[0].montant === 10000,
+    'versement modifié sous le même numéro : 10 000, imputés sur la facture ; le client doit de nouveau 20 000');
+  verifier(modifie.corrections.length === 1 && modifie.corrections[0].type === 'DEPENSE' && modifie.corrections[0].montant === 20000
+    && modifie.corrections[0].reference === numeroCorrige && modifie.caisse === avant.caisse - 20000,
+    'caisse rectifiée : une ligne de correction de 20 000 en sortie, sous le numéro du versement');
+  await page.locator(`[data-testid=facture-compte][data-numero="${r.venteNumero}"][data-statut=PARTIELLE]`).waitFor();
+  verifier(true, 'compte : la facture repasse « réglée en partie »');
+
+  await page.getByTestId(`annuler-reglement-${numeroCorrige}`).click();
+  // Les factures du versement se lisent un instant après l'ouverture.
+  await page.getByTestId('effets-annulation').getByText(r.venteNumero).waitFor();
+  const effets = await montantTexte(page.getByTestId('effets-annulation'));
+  verifier(effets.includes(r.venteNumero) && effets.includes('10 000 F') && effets.includes('redevient due'),
+    `annuler : les effets sont annoncés avant de confirmer (${effets})`);
+  verifier(await page.getByTestId('confirmer-annulation-reglement').isDisabled(), 'annuler : sans motif, la confirmation reste grisée');
+  await page.getByTestId('motif-annulation-reglement').fill('Saisi en double');
+  await page.getByTestId('confirmer-annulation-reglement').click();
+  await page.locator('[aria-live]', { hasText: `Versement ${numeroCorrige} annulé` }).waitFor();
+  await page.locator('tr[data-etat=ANNULATION]', { hasText: 'Saisi en double' }).waitFor();
+  verifier((await page.locator('tr[data-etat=ANNULE]', { hasText: numeroCorrige }).count()) === 1
+    && (await page.getByTestId(`modifier-reglement-${numeroCorrige}`).count()) === 0,
+    'relevé : le versement reste, barré, suivi de son annulation motivée ; il ne se corrige plus');
+  const annule = await lire(r.clientId);
+  verifier(annule.v.annule_le && annule.v.motif_annulation === 'Saisi en double' && annule.solde === 30000 && annule.imputations.length === 0
+    && annule.corrections.length === 2 && annule.corrections[1].categorie === 'ANNULATION_REGLEMENT_CLIENT' && annule.corrections[1].montant === 10000
+    && annule.caisse === avant.caisse - 30000,
+    'annulé : la créance remonte à 30 000, ses imputations tombent, la caisse rend les 10 000');
+  const factureRouverte = page.locator(`[data-testid=facture-compte][data-numero="${r.venteNumero}"][data-statut=PARTIELLE]`);
+  await factureRouverte.waitFor();
+  verifier(!(await montantTexte(factureRouverte)).includes(numeroCorrige), 'compte : la facture ne nomme plus le versement annulé');
+
+  await sousMenu.getByRole('link', { name: 'Historique des versements' }).click();
+  await page.locator('[data-testid=select-client]').selectOption(r.clientId);
+  const ligneAnnulee = page.getByTestId(`versement-${numeroCorrige}`);
+  await ligneAnnulee.getByTestId('badge-annule').waitFor();
+  verifier((await ligneAnnulee.textContent()).includes('Saisi en double') && (await ligneAnnulee.getByTestId(`annuler-reglement-${numeroCorrige}`).count()) === 0
+    && (await page.locator('text=1 annulé(s), hors total').count()) === 1,
+    'historique des versements : marqué « Annulé » avec son motif, hors total, sans geste');
+
+  console.log('Sans le droit, pas de correction');
+  await simulerSession(page, { permissions: ['clients.lire', 'clients.reglement'] });
+  await page.goto(`${BASE_URL}/#/clients/compte?id=${r.clientId}`);
+  await page.getByTestId('ouvrir-reglement-client').waitFor();
+  await page.locator('tr[data-etat=ANNULE]').waitFor();
+  verifier((await page.locator('[data-testid^=modifier-reglement-], [data-testid^=annuler-reglement-]').count()) === 0,
+    'rôle sans « Modifier ou annuler un versement client » : le relevé ne propose aucun geste');
 
   verifier(erreurs.length === 0, `aucune erreur console${erreurs.length ? ' : ' + erreurs.join(' | ') : ''}`);
   await browser.close();

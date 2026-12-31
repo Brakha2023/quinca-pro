@@ -1,6 +1,6 @@
 // Scénario Stock : règles appliquées sur la vraie base SQLite locale, puis parcours UI.
 // Prérequis : `pnpm dev` lancé. Aucun backend requis.
-const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./browser.cjs');
+const { ouvrirNavigateur, simulerSession, verifier, feuillesImprimees, BASE_URL } = require('./browser.cjs');
 
 (async () => {
   const { browser, page, erreurs } = await ouvrirNavigateur();
@@ -127,6 +127,9 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
   verifier(colonnes.includes('Valeur achat') && colonnes.includes('Prix vente') && colonnes.includes('Valeur vente'),
     `état du stock : une colonne par valorisation (${colonnes.join(', ')})`);
   verifier((await etat.locator('.document.document-paysage').count()) === 1, 'état du stock : feuille couchée, la liste est large');
+  const stockFeuilles = await feuillesImprimees(page);
+  verifier(stockFeuilles.pages === 1 && stockFeuilles.paysage,
+    `état du stock : imprimé sur une seule A4 couchée, pied compris (${stockFeuilles.pages} feuille(s))`);
   verifier(!papierStock.includes('Point de Vente') && !papierStock.includes('Consolidation') && !papierStock.includes('Alertes seulement'),
     'état du stock : ni menu, ni filtres, ni bandeau de l’application');
   await etat.getByRole('button', { name: "Fermer l'aperçu" }).click();
