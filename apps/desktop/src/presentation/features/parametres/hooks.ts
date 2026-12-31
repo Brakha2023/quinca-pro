@@ -2,12 +2,12 @@ import { useMemo } from 'react';
 import { useQuery } from '@powersync/react';
 import type { FilialeRow, ParametresFilialeRow, RoleRow, UtilisateurRow } from '@quinca/shared-types';
 import {
-  entrepriseFromRow, etatFermetureFromRows, ficheEtablissementFromRow, roleFromRow, trierEtablissements,
+  entrepriseFromRow, etatFermetureFromRows, identiteMenu, type IdentiteMenu, ficheEtablissementFromRow, roleFromRow, trierEtablissements,
   utilisateurAdministreFromRow, type Entreprise, type EtatFermeture, type FicheEtablissement, type Role,
   type UtilisateurAdministre,
 } from '../../../core/parametres';
 import {
-  ENTREPRISES_QUERY, ENTREPRISE_DOCUMENT_QUERY, ENTREPRISE_QUERY, LOGO_ENSEIGNE_QUERY,
+  ENTREPRISES_QUERY, ENTREPRISE_DOCUMENT_QUERY, ENTREPRISE_QUERY, IDENTITE_ENSEIGNE_QUERY, LOGO_ENSEIGNE_QUERY,
 } from '../../../infrastructure/powersync/repositories/EntrepriseRepository';
 import {
   PERMISSIONS_ROLES_QUERY, ROLES_QUERY, UTILISATEURS_QUERY,
@@ -145,10 +145,17 @@ export function useEntrepriseDocument(filialeId: string | null) {
 }
 
 /**
- * Logo de l'enseigne pour la barre de menu (voir `LOGO_ENSEIGNE_QUERY`) :
- * `null` tant qu'aucun logo n'est chargé dans Paramètres → Entreprise.
+ * La maison telle que la barre de menu la montre, tirée de Paramètres →
+ * Entreprise & filiales : son logo (`null` tant qu'aucun n'est chargé, voir
+ * `LOGO_ENSEIGNE_QUERY`) et son nom (voir `identiteMenu`). `etablissement`
+ * sert de nom tant que la fiche n'est pas descendue sur le poste.
  */
-export function useLogoEnseigne(filialeId: string | null): string | null {
-  const { data } = useQuery<{ logo: string | null }>(LOGO_ENSEIGNE_QUERY, [filialeId ?? '']);
-  return data[0]?.logo ?? null;
+export function useEnseigne(filialeId: string | null, etablissement?: string | null): { logo: string | null; identite: IdentiteMenu } {
+  const { data: logos } = useQuery<{ logo: string | null }>(LOGO_ENSEIGNE_QUERY, [filialeId ?? '']);
+  const { data: fiches } = useQuery<{ nom_commercial: string | null; raison_sociale: string | null; forme_juridique: string | null }>(
+    IDENTITE_ENSEIGNE_QUERY, [filialeId ?? ''],
+  );
+  const fiche = fiches[0] ?? null;
+  const identite = useMemo(() => identiteMenu(fiche, etablissement), [fiche, etablissement]);
+  return { logo: logos[0]?.logo ?? null, identite };
 }

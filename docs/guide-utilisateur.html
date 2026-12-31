@@ -174,7 +174,7 @@
     Gestion commerciale multi-filiales
   </div>
   <div class="pied">
-    Version 1.5.0 — édition du 29 décembre 2026<br />
+    Version 1.5.0 — édition du 30 décembre 2026<br />
     Ce guide suit l'application écran par écran. Gardez-le à portée du poste.
   </div>
 </section>
@@ -205,7 +205,7 @@
 
 <div class="alerte">
   <span class="titre">Nouveau en 1.5.0, depuis l'installeur 1.4.0</span>
-  <p>Ce guide accompagne l'installeur 1.5.0 du 29 décembre 2026. Voici ce qui a changé depuis la
+  <p>Ce guide accompagne l'installeur 1.5.0 du 30 décembre 2026. Voici ce qui a changé depuis la
   1.4.0, l'installeur du 23 novembre — et où c'est expliqué :</p>
   <ul>
     <li>Le <strong>superadministrateur ouvre, modifie, ferme et rouvre les établissements</strong> — maison mère ou filiale — dans <span class="chemin-ui">Paramètres → Établissements</span> (§ 4.2 et 4.3).</li>
@@ -220,7 +220,7 @@
     <li>Le <strong>dépôt de vente</strong> se change d'un clic sur son nom, en haut du point de vente, sans toucher à la caisse (§ 5.1). Les réglages du poste — caisse, dépôt, impression — ne se perdent plus d'un démarrage à l'autre.</li>
     <li>L'écran de vente <strong>n'affiche plus les articles</strong> : ils entrent par leur code ou à la douchette, ou se choisissent dans la <strong>fenêtre des articles</strong>, <span class="touche">F2</span> (§ 5.1).</li>
     <li>Le <strong>logo</strong> s'imprime sur le <strong>ticket 80 mm</strong>, et ne manque plus sur une facture choisie après la vente, sortie par <span class="touche">F8</span> ou réimprimée (§ 5.6). Les <strong>factures et documents A4</strong> ressortent avec tout leur en-tête — logo, nom de la maison, numéro de pièce —, réédition depuis le menu <em>Ventes</em> comprise.</li>
-    <li>Le <strong>logo de l'entreprise</strong> s'affiche <strong>en tête de la barre de menu</strong>, à la place du sigle, dès qu'il est chargé dans <span class="chemin-ui">Paramètres → Entreprise &amp; filiales</span> (§ 4).</li>
+    <li>La <strong>barre de menu</strong> porte l'identité de la fiche entreprise : le <strong>logo</strong>, à la place du sigle, dès qu'il est chargé, et dessous le <strong>nom commercial</strong>, la raison sociale et la forme juridique, tels que saisis dans <span class="chemin-ui">Paramètres → Entreprise &amp; filiales</span> (§ 4).</li>
     <li>Les <strong>soldes des clients et des fournisseurs</strong> s'écrivent avec leur <strong>signe</strong> et leur <strong>sens en toutes lettres</strong>  : <strong>-</strong> ce qui reste dû, <strong>+</strong> une avance déjà versée — « -150 000 F dû » et « +25 000 F avoir » chez un client, « -425 000 F à payer » et « +50 000 F avoir » chez un fournisseur. Les <strong>fichiers d'import Excel</strong> suivent le même signe dans leur colonne « Solde » : un fichier préparé avant la 1.5.0 doit avoir ce signe retourné (§ 8.4 et 9.2). La fiche fournisseur demande le <strong>sens du solde d'ouverture</strong>, comme la fiche client (§ 8 et 9).</li>
     <li>Au point de vente, <strong>un article sans stock suffisant ne se vend plus</strong>, quel que soit le rôle : en rupture, il n'entre pas au ticket ; au-delà du stock, sa ligne passe en rouge et bloque l'encaissement. La permission <em>Vendre malgré un stock insuffisant</em> disparaît (§ 5.7).</li>
     <li>Au point de vente, le <strong>prix d'un article se modifie au ticket</strong>, par tout caissier, mais un prix modifié doit <strong>dépasser le prix d'achat</strong> : au prix d'achat ou en dessous, la ligne passe en rouge et bloque l'encaissement (§ 5.2).</li>
@@ -490,7 +490,7 @@ droit de quoi, et qui se connecte où. Trois sections, dans l'ordre où l'on s'e
 <table>
   <caption>Les neuf sections de Paramètres</caption>
   <tr><th>Section</th><th>Ce qu'elle règle</th></tr>
-  <tr><td class="chemin">Entreprise &amp; filiales</td><td>L'identité imprimée sur chaque pièce : raison sociale, coordonnées, logos. Le <em>logo principal</em> s'affiche aussi en tête de la barre de menu — à défaut, le logo d'en-tête ; un établissement sans logo montre celui de la maison mère.</td></tr>
+  <tr><td class="chemin">Entreprise &amp; filiales</td><td>L'identité imprimée sur chaque pièce : raison sociale, coordonnées, logos. La barre de menu s'en sert aussi : en tête, le <em>logo principal</em> (à défaut, le logo d'en-tête ; un établissement sans logo montre celui de la maison mère), puis le <em>nom commercial</em>, et dessous la raison sociale et la forme juridique. Sans logo, les initiales du nom commercial.</td></tr>
   <tr><td class="chemin">Fiscalité &amp; TVA</td><td>Assujettissement, taux par défaut, saisie des prix, devise, mentions légales.</td></tr>
   <tr><td class="chemin">Documents &amp; impressions</td><td>Le format et l'allure de chaque pièce : facture, reçu, bon, journal.</td></tr>
   <tr><td class="chemin">Numérotation</td><td>Le préfixe de chaque nature de pièce, et le code du poste (voir 4.7).</td></tr>
@@ -2217,7 +2217,7 @@ le serveur.</p>
 
 <div class="note" style="margin-top:8mm">
   <span class="titre">Ce guide</span>
-  <p>Cette édition du 29 décembre 2026 décrit la version <strong>1.5.0</strong> — le numéro qui
+  <p>Cette édition du 30 décembre 2026 décrit la version <strong>1.5.0</strong> — le numéro qui
   s'affiche sur la page de connexion. Un poste resté en 1.4.0 (installeur du 23 novembre) n'a pas
   les changements listés en tête du guide, un poste resté en 0.4.0 pas davantage les écrans de la
   1.4.0 : faites-les mettre à jour avec l'installeur 1.5.0 (voir 1.1).</p>

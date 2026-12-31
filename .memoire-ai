@@ -1018,8 +1018,9 @@ se négocie au ticket mais un prix modifié doit dépasser le prix d'achat ; les
 permissions s'appliquent bouton par bouton ; un compte désactivé ne peut plus
 rien, même par l'API. Installeur
 `apps/desktop/dist-windows/QuincaPro_1.5.0_x64-setup.exe`, guide
-`Guide-QuincaPro-1.5.0.pdf` à côté. Ajouts du 30 décembre, **absents de
-l'installeur construit le 29** (à reconstruire avant diffusion) : « Crédit
+`Guide-QuincaPro-1.5.0.pdf` à côté. Installeur **reconstruit le 30 décembre
+2026** (16 h 42, SHA-256 `ebb4dc86…5ecaa2`, non commité au moment du build) :
+il remplace celui du 29 et contient aussi les ajouts du 30 — « Crédit
 client » grisé avec son motif, le versement client qui règle une ou
 plusieurs factures (reste dû calculé, voir § 7), le signe des soldes de
 tiers (`-` dû, `+` avance), imports Excel compris (voir § 7), et les deux
@@ -1028,10 +1029,11 @@ raccourcis en bas à gauche du point de vente (*Ventes*, *Règlement client* :
 documents A4 rendu au papier (la règle Ctrl+P de `index.css` masquait toute
 balise `<header>` ; elle est désormais bornée à `#root` — toute règle
 d'impression pour l'écran doit l'être, les pièces vivent hors de `#root`),
-et le logo de l'enseigne en tête de la barre de menu (`LOGO_ENSEIGNE_QUERY`,
-`useLogoEnseigne` : établissement courant, sinon maison mère ; sigle QCF à
-défaut). Le nom « CISSÉ & FRÈRES / Quincaillerie - SASU » sous le logo reste
-écrit en dur dans `MainLayout.tsx`.
+et l'identité de la barre de menu tirée de la fiche entreprise
+(`useEnseigne` : `LOGO_ENSEIGNE_QUERY` pour le logo — établissement courant,
+sinon maison mère —, `IDENTITE_ENSEIGNE_QUERY` + `identiteMenu` pour le nom
+commercial, la raison sociale et la forme juridique ; plus rien d'écrit en
+dur dans `MainLayout.tsx`).
 
 1.4.0 (23 novembre), la version précédente : l'argent ne bouge qu'à un geste nommé — la caisse reçoit à la
 validation de journée, elle paie à l'approbation d'une dépense —, rien ne

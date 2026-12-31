@@ -282,12 +282,16 @@ export interface EnteteDocument {
  */
 const LIAISONS = new Set(['et', 'de', 'du', 'des', 'la', 'le', 'les', 'au', 'aux', 'd', 'l', 'the', 'and']);
 
-/** Initiales d'une raison sociale : « Quincaillerie Cissé et Frère » → « QCF ». */
+/**
+ * Initiales d'une raison sociale : « Quincaillerie Cissé et Frère » → « QCF ».
+ * Un mot sans lettre ni chiffre — l'esperluette de « Cissé & Frères » — ne
+ * compte pas plus que « et » : CF, pas C&F.
+ */
 export function initiales(nom: string): string {
   const mots = nom
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .split(/[\s'-]+/)
-    .filter((m) => m.length > 0 && !LIAISONS.has(m.toLowerCase()));
+    .filter((m) => /[\p{L}\p{N}]/u.test(m) && !LIAISONS.has(m.toLowerCase()));
   return mots.slice(0, 3).map((m) => m[0]?.toUpperCase() ?? '').join('') || '?';
 }
 
@@ -324,6 +328,46 @@ export function enteteDocument(
     filigrane: reglage?.logo_filigrane ? entreprise?.logo_filigrane ?? null : null,
     initiales: initiales(nom),
   };
+}
+
+/** Ce que la barre de menu affiche de la maison, sous son logo. */
+export interface IdentiteMenu {
+  /** Le nom en gras : le nom commercial. */
+  nom: string;
+  /** La ligne du dessous : raison sociale et forme juridique, vide s'il n'y a rien à ajouter. */
+  sousTitre: string;
+  /** Le sigle, à la place du logo quand aucun n'est chargé. */
+  sigle: string;
+}
+
+/** Pour comparer deux libellés sans buter sur la casse, les accents ou les espaces. */
+const comparable = (texte: string) => texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * L'identité de la barre de menu, tirée de la fiche entreprise.
+ *
+ * Le nom commercial en gras, puis ce qui le complète : la raison sociale si
+ * elle dit autre chose, la forme juridique si la raison sociale ne la porte
+ * pas déjà — « QCF SASU » ne devient pas « QCF SASU - SASU ».
+ *
+ * Le sigle est celui des pièces imprimées sans logo : les initiales du nom
+ * commercial (voir `enteteDocument`). Le menu et le papier disent la même chose.
+ *
+ * Sans fiche — pas encore descendue sur le poste —, le nom de l'établissement,
+ * puis celui de l'application : la barre n'est jamais vide.
+ */
+export function identiteMenu(
+  fiche: { nom_commercial?: string | null; raison_sociale?: string | null; forme_juridique?: string | null } | null,
+  etablissement?: string | null,
+): IdentiteMenu {
+  const nomCommercial = fiche?.nom_commercial?.trim() ?? '';
+  const raisonSociale = fiche?.raison_sociale?.trim() ?? '';
+  const forme = fiche?.forme_juridique?.trim() ?? '';
+  const nom = nomCommercial || raisonSociale || etablissement?.trim() || 'QuincaPro';
+  const raisonEnPlus = raisonSociale && comparable(raisonSociale) !== comparable(nom) ? raisonSociale : '';
+  const formeDejaDite = forme && ` ${comparable(raisonSociale)} `.includes(` ${comparable(forme)} `);
+  const sousTitre = [raisonEnPlus, formeDejaDite ? '' : forme].filter(Boolean).join(' - ');
+  return { nom, sousTitre, sigle: initiales(nom) };
 }
 
 // ------------------------------------------------------------

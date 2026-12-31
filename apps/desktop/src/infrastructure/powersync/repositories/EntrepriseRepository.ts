@@ -50,6 +50,20 @@ export const LOGO_ENSEIGNE_QUERY = `
   ORDER BY (p.filiale_id = ?) DESC, f.type DESC, f.nom
   LIMIT 1`;
 
+/**
+ * Nom de la maison pour la barre de menu : la fiche de l'établissement
+ * courant — le nom que portent ses pièces —, sinon celle de la maison mère,
+ * sinon la première reçue. Sans le logo, que `LOGO_ENSEIGNE_QUERY` cherche
+ * à part : une fiche sans logo peut avoir un nom, et l'inverse.
+ */
+export const IDENTITE_ENSEIGNE_QUERY = `
+  SELECT p.nom_commercial, p.raison_sociale, p.forme_juridique
+  FROM parametres_filiale p
+  JOIN filiales f ON f.id = p.filiale_id
+  WHERE f.est_active != 0
+  ORDER BY (p.filiale_id = ?) DESC, f.type DESC, f.nom
+  LIMIT 1`;
+
 /** Toutes les fiches reçues : le directeur passe de l'une à l'autre. */
 export const ENTREPRISES_QUERY = `
   SELECT p.*, f.nom AS filiale_nom, f.code AS filiale_code

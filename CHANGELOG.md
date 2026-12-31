@@ -13,7 +13,7 @@ déployer les postes) · **Attention** (ce qui change pour les utilisateurs).
 
 ---
 
-## 1.5.0 — 29 décembre 2026
+## 1.5.0 — 30 décembre 2026
 
 Deux chantiers font cette version. **Le superadministrateur tient la maison depuis
 l'application** : il ouvre, modifie, ferme et rouvre les établissements, crée les comptes du
@@ -73,11 +73,18 @@ leur enregistrement est refusé : les fonctions qu'ils appellent n'existent pas 
 
 ### Ajouté
 
-- **Le logo de l'entreprise en tête de la barre de menu**, à la place du sigle « QCF » : le logo
-  principal chargé dans *Paramètres → Entreprise & filiales* (à défaut celui d'en-tête, puis le noir
-  et blanc), posé sur une carte blanche pour rester lisible sur le fond sombre. Un établissement
-  sans logo montre celui de la maison mère ; sans aucun logo, le sigle reste. Barre repliée
-  comprise. Le changement se voit aussitôt, sans redémarrer.
+- **La barre de menu porte l'identité de la fiche entreprise**, au lieu de « QCF / CISSÉ &
+  FRÈRES / Quincaillerie - SASU » écrits en dur :
+  - en tête, le **logo** chargé dans *Paramètres → Entreprise & filiales* — le principal, à défaut
+    celui d'en-tête, puis le noir et blanc —, sur une carte blanche pour rester lisible sur le fond
+    sombre. Un établissement sans logo montre celui de la maison mère ; sans aucun logo, les
+    initiales du nom commercial, comme sur les pièces ;
+  - dessous, le **nom commercial** de l'établissement courant (sinon de la maison mère), puis la
+    raison sociale si elle dit autre chose, et la forme juridique si la raison sociale ne la porte
+    pas déjà.
+
+  Barre repliée comprise ; tout changement de la fiche se voit aussitôt, sans redémarrer. Les
+  initiales ne comptent plus « & » : « Cissé & Frères » donne CF, pas C&F — sur les pièces aussi.
 - **Deux raccourcis en bas à gauche du point de vente** : *Ventes* ouvre le journal des ventes,
   *Règlement client* encaisse le versement d'un client en compte sans quitter la caisse — on
   choisit le client (celui du ticket est proposé), puis s'ouvre la fenêtre de règlement du menu

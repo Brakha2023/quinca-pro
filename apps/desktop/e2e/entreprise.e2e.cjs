@@ -37,9 +37,15 @@ const texteDe = async (page, selecteur) => (await page.textContent(selecteur)).r
   verifier((await texteDe(page, '[data-testid=entreprise-incomplete]')).includes('le RCCM'),
     'la fiche incomplète dit ce qui lui manque, au lieu de laisser deviner');
 
+  // Le menu porte le nom de la fiche, pas un nom écrit en dur.
+  await page.waitForFunction(() => document.querySelector('[data-testid=menu-nom]')?.textContent === 'Filiale Abidjan');
+  verifier((await page.locator('[data-testid=menu-sous-titre]').count()) === 0,
+    'menu : le nom de la fiche posée par le serveur, et rien d’inventé dessous');
+
   console.log('Renseigner l’identité');
   await page.fill('[data-testid=champ-nom-commercial]', 'QUINCAILLERIE CISSE ET FRERE');
-  await page.fill('input[name=raison_sociale]', 'QCF SASU');
+  await page.fill('input[name=raison_sociale]', 'QCF');
+  await page.selectOption('select[name=forme_juridique]', 'SASU');
   await page.fill('input[name=rccm]', 'CI-ABJ-03-2023-B-12345');
   await page.fill('input[name=numero_cc]', '2301234 F');
   await page.fill('input[name=compte_contribuable]', '0123456K');
@@ -48,6 +54,9 @@ const texteDe = async (page, selecteur) => (await page.textContent(selecteur)).r
   await page.click('[data-testid=enregistrer-entreprise]');
   await page.locator('[aria-live]', { hasText: 'Identité enregistrée' }).waitFor();
   verifier(true, 'identité enregistrée depuis l’écran');
+  await page.waitForFunction(() => document.querySelector('[data-testid=menu-nom]')?.textContent === 'QUINCAILLERIE CISSE ET FRERE');
+  verifier((await texteDe(page, '[data-testid=menu-sous-titre]')) === 'QCF - SASU',
+    'menu : nom commercial, raison sociale et forme juridique suivent la fiche, sans recharger');
 
   const enBase = await page.evaluate(async () => {
     const { db } = await import('/src/infrastructure/powersync/database.ts');

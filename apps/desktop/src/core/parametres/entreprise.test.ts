@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   NATURES_DOCUMENTS, champsManquants, enteteDocument, entrepriseFormSchema, entrepriseFromRow,
-  initiales, lirePrefixes, lireReglagesDocuments, normaliserPrefixe, prefixesParDefaut,
+  identiteMenu, initiales, lirePrefixes, lireReglagesDocuments, normaliserPrefixe, prefixesParDefaut,
   reglagesDocumentsParDefaut,
 } from './entreprise';
 
@@ -166,6 +166,7 @@ describe('initiales, faute de logo', () => {
     // Sans cette règle, « ET » fournissait la troisième initiale : QCE.
     expect(initiales('Maison du Fer')).toBe('MF');
     expect(initiales('Comptoir de la Côte')).toBe('CC');
+    expect(initiales('CISSÉ & FRÈRES')).toBe('CF');
   });
 
   it('ne rend jamais une chaîne vide', () => {
@@ -211,5 +212,33 @@ describe('ce qui manque encore à la fiche', () => {
   it('ne dit rien quand la fiche est complète', () => {
     const pleine = entrepriseFromRow(ligne({ logo_entete: 'data:image/png;base64,AAA' }));
     expect(champsManquants(pleine)).toEqual([]);
+  });
+});
+
+describe('identiteMenu', () => {
+  it('nom commercial en gras, raison sociale et forme juridique dessous, sigle des pièces imprimées', () => {
+    expect(identiteMenu({ nom_commercial: 'Quincaillerie Cissé et Frère', raison_sociale: 'QCF', forme_juridique: 'SASU' }))
+      .toEqual({ nom: 'Quincaillerie Cissé et Frère', sousTitre: 'QCF - SASU', sigle: 'QCF' });
+    expect(identiteMenu({ nom_commercial: 'CISSÉ & FRÈRES', raison_sociale: 'Quincaillerie Cissé et Frère', forme_juridique: 'SASU' }))
+      .toEqual({ nom: 'CISSÉ & FRÈRES', sousTitre: 'Quincaillerie Cissé et Frère - SASU', sigle: 'CF' });
+  });
+
+  it('ne répète ni une raison sociale identique au nom, ni une forme que la raison sociale porte déjà', () => {
+    expect(identiteMenu({ nom_commercial: 'Quincaillerie Cisse', raison_sociale: 'QUINCAILLERIE CISSÉ', forme_juridique: 'SARL' }).sousTitre).toBe('SARL');
+    expect(identiteMenu({ nom_commercial: 'Cissé', raison_sociale: 'QCF SASU', forme_juridique: 'SASU' }).sousTitre).toBe('QCF SASU');
+    // « SAS » n'est pas dit par « SASU » : le mot entier compte.
+    expect(identiteMenu({ nom_commercial: 'Cissé', raison_sociale: 'QCF SASU', forme_juridique: 'SAS' }).sousTitre).toBe('QCF SASU - SAS');
+  });
+
+  it('fiche incomplète : rien d’inventé sous le nom', () => {
+    expect(identiteMenu({ nom_commercial: 'Filiale Abidjan', raison_sociale: '', forme_juridique: '' }))
+      .toEqual({ nom: 'Filiale Abidjan', sousTitre: '', sigle: 'FA' });
+    expect(identiteMenu({ nom_commercial: '', raison_sociale: 'Quincaillerie Cissé et Frère', forme_juridique: null }))
+      .toEqual({ nom: 'Quincaillerie Cissé et Frère', sousTitre: '', sigle: 'QCF' });
+  });
+
+  it('sans fiche : le nom de l’établissement, puis celui de l’application', () => {
+    expect(identiteMenu(null, 'Maison Mère').nom).toBe('Maison Mère');
+    expect(identiteMenu(null, null)).toEqual({ nom: 'QuincaPro', sousTitre: '', sigle: 'Q' });
   });
 });
