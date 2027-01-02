@@ -21,7 +21,9 @@ PowerSync rejoue vers Supabase quand la connexion revient.
 Les utilisateurs sont des gérants, des caissiers et des magasiniers, pas des
 informaticiens. L'écran doit dire ce qu'il fait en français courant.
 
-Version actuelle : **1.5.0**. Installeur Windows produit le 29 décembre 2026.
+Version actuelle : **1.5.2**. Installeur Windows produit le 31 décembre 2026
+(il n'y a pas eu de build 1.5.1 : le fichier de ce nom dans `dist-windows/` est
+l'installeur 1.5.0 du 30 décembre renommé, même SHA-256 `ebb4dc86…5ecaa2`).
 
 ---
 
@@ -1112,8 +1114,11 @@ sinon maison mère —, `IDENTITE_ENSEIGNE_QUERY` + `identiteMenu` pour le nom
 commercial, la raison sociale et la forme juridique ; plus rien d'écrit en
 dur dans `MainLayout.tsx`).
 
-**Fait le 31 décembre 2026, dans aucun installeur** (CHANGELOG : « Prochain
-installeur — non encore produit ») : les factures du compte client et du
+**Livré en 1.5.2, le 31 décembre 2026** (installeur
+`dist-windows/QuincaPro_1.5.2_x64-setup.exe`, 12 h 02, non signé, SHA-256
+`b95f91ed…747bfc`, construit sur le commit `7e8a75d` plus la montée de version
+non commitée ; guide `Guide-QuincaPro-1.5.2.pdf` à côté ; CHANGELOG section
+1.5.2) : les factures du compte client et du
 compte fournisseur avec leur état de règlement, imprimables en liste et une à
 une avec leur situation. Calcul : `core/commun/etatFactures.ts`
 (`repartirDetteCompte` — la règle du reste dû, que `restesDusFactures` appelle
@@ -1127,15 +1132,12 @@ via `proprietesFactureVente`, partagée avec `VenteDetailsModal`) et
 `SituationReglement`. `ApercuImpression` est l'aperçu générique ;
 `DocumentImprimable` n'en est plus qu'un habillage. Au passage, payer un bon
 en le désignant compte son reste sur `total_recu_ttc` (c'était `total_ttc`).
-**Au prochain build** : monter la version, dater la section du CHANGELOG,
-mettre à jour l'encadré « Nouveau en … » du guide (le HTML décrit déjà la
-fonction, § 8.2.2 et 9.3) et seulement alors régénérer le PDF — celui de
-`dist-windows/` accompagne l'installeur 1.5.0, qui ne l'a pas. Le même jour,
+Le même jour,
 le pied des listes A4 qui partait seul sur une feuille de plus, dans tous les
 menus : plus de page nommée, le format du papier est choisi à l'impression
 par `formatPage.ts` (voir « Impression »).
 
-Toujours le 31 décembre, dans aucun installeur : **modifier ou annuler un
+Toujours en 1.5.2 : **modifier ou annuler un
 versement client, un règlement fournisseur** (règle au § 7). Serveur :
 `20261231000000_corriger_reglements.sql`, **à appliquer avant de déployer les
 postes**. Éprouvée sur le Postgres jetable (même méthode que les comptes,
@@ -1153,7 +1155,8 @@ et à l'historique de chaque menu. Une caisse ou un bon ne se pose qu'**une fois
 sa liste chargée** — posé d'avance, le `<select>` montrait « — Choisir — »
 pour une valeur que le formulaire croyait choisie (trouvé par l'e2e). Le
 scénario `parametres.e2e` compte les permissions en dur, exprès : 45 au
-catalogue, 44 au directeur.
+catalogue, 44 au directeur. Aussi en 1.5.2 : le solde initial d'une caisse
+(§ 7) et les mouvements de la fiche article par période et en pages (§ 7).
 
 1.4.0 (23 novembre), la version précédente : l'argent ne bouge qu'à un geste nommé — la caisse reçoit à la
 validation de journée, elle paie à l'approbation d'une dépense —, rien ne
@@ -1170,8 +1173,8 @@ pagination de vingt écrans, impression reprise de bout en bout.
 
 ### Resté en suspens
 
-0. **Avant de déployer l'installeur 1.5.0 sur les postes** (consignes dans la
-   section 1.5.0 du CHANGELOG) : les migrations `20261227000000` à
+0. **Avant de déployer l'installeur 1.5.2 sur les postes** (consignes dans les
+   sections 1.5.2 et 1.5.0 du CHANGELOG) : les migrations `20261227000000` à
    `20261228100000` sont appliquées sur Supabase — dit par l'utilisateur le
    28 décembre 2026, non vérifié d'ici. **Restent `20261228200000`**
    (fonctions internes fermées), **`20261228300000`** (codes des refus) et
@@ -1179,7 +1182,7 @@ pagination de vingt écrans, impression reprise de bout en bout.
    **`20261230000000`** (imputations des versements clients, ajoutée le
    30 décembre — sans elle, un versement imputé est refusé et mis de côté).
    **`20261231000000`** (modifier ou annuler un règlement, ajoutée le
-   31 décembre, pour le prochain installeur — sans elle, l'envoi d'une
+   31 décembre, demandée par l'installeur 1.5.2 — sans elle, l'envoi d'une
    correction porte des colonnes inconnues (`42703`) : il est réessayé, et
    bloque la file d'envoi du poste derrière lui, jusqu'à ce qu'elle soit
    appliquée ; le bandeau du schéma le signale).

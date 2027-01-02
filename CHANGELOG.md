@@ -13,10 +13,19 @@ déployer les postes) · **Attention** (ce qui change pour les utilisateurs).
 
 ---
 
-## Prochain installeur — non encore produit
+## 1.5.2 — 31 décembre 2026
 
-Ce qui suit est fait et testé, mais n'est dans aucun installeur : l'installeur 1.5.0 du
-30 décembre ne le contient pas. Monter la version et dater cette section au prochain build.
+Les comptes de tiers se lisent facture par facture et se corrigent : chaque facture d'un compte
+client ou fournisseur dit si elle est réglée et par quoi, et un versement ou un règlement saisi
+de travers se modifie ou s'annule, sans jamais disparaître. S'y ajoutent le solde initial d'une
+caisse, les mouvements d'un article filtrés par période et en pages, et le pied des listes A4
+qui ne part plus seul sur une feuille de plus.
+
+**Une migration serveur est à appliquer avant de déployer** (voir « Base de données »).
+
+Il n'y a pas eu d'installeur 1.5.1 construit à part : le fichier
+`QuincaPro_1.5.1_x64-setup.exe` de `dist-windows/` a l'empreinte de l'installeur 1.5.0 du
+30 décembre (SHA-256 `ebb4dc86…5ecaa2`), renommé ; l'application qu'il installe affiche 1.5.0.
 
 ### Ajouté
 
