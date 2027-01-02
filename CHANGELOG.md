@@ -13,9 +13,16 @@ déployer les postes) · **Attention** (ce qui change pour les utilisateurs).
 
 ---
 
-## Non publié — depuis 1.5.2
+## 1.5.3 — 2 janvier 2027
 
-Pas encore d'installeur : cette section prendra le numéro et la date du prochain.
+Le catalogue se reprend avec son stock : l'import Excel lit le stock initial et le stock minimum,
+montre les colonnes attendues puis ce qu'il a trouvé dans le fichier, et demande le dépôt avant
+d'écrire quoi que ce soit. La liste des articles dit aussi dans quel dépôt se trouve chaque
+article.
+
+**Aucune migration serveur propre à cette version.** Un poste qui passe directement de la 1.5.0
+demande toujours celle de la 1.5.2 (voir sa section « Base de données »), à appliquer avant de le
+mettre à jour.
 
 ### Ajouté
 

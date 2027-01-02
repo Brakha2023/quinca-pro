@@ -21,7 +21,7 @@ PowerSync rejoue vers Supabase quand la connexion revient.
 Les utilisateurs sont des gérants, des caissiers et des magasiniers, pas des
 informaticiens. L'écran doit dire ce qu'il fait en français courant.
 
-Version actuelle : **1.5.2**. Installeur Windows produit le 31 décembre 2026
+Version actuelle : **1.5.3**. Installeur Windows produit le 2 janvier 2027
 (il n'y a pas eu de build 1.5.1 : le fichier de ce nom dans `dist-windows/` est
 l'installeur 1.5.0 du 30 décembre renommé, même SHA-256 `ebb4dc86…5ecaa2`).
 
@@ -108,17 +108,19 @@ un module créé et pas encore ajouté à Git manquait au build.
 Avant tout commit, dans cet ordre : **types → lint → tests unitaires → chaîne
 e2e complète**. Les quatre doivent être verts.
 
-Repères **mesurés le 28 décembre 2026** (après les comptes, les rôles par
-établissement, l'ouverture, la modification, la fermeture et la réouverture
-des établissements, la protection du compte superadministrateur, puis les
-comptes désactivés et les empreintes ; tests unitaires recomptés après les
-codes de refus), à
-comparer : **1 174 tests unitaires** (84 fichiers), **960 assertions e2e**
-(19 scénarios — Trésorerie et Rapports
-concluent par leur propre phrase, pas par « OK »), lint à **0 erreur / 20
-avertissements**, `tsc` muet, `pnpm build` à 2 181 kB (599 kB gzip).
+Repères **mesurés le 2 janvier 2027**, avant l'installeur 1.5.3 (après la
+colonne « Dépôt » et l'import du catalogue avec son stock initial), à
+comparer : **1 344 tests unitaires** (103 fichiers), **1 125 assertions e2e**
+(19 scénarios — Trésorerie, Dépenses, Paramètres, Entreprise, Pilotage et
+Rapports concluent par leur propre phrase, pas par « OK »), lint à **0 erreur
+/ 20 avertissements**, `tsc` muet, lot principal de `vite build` à 2 268 kB
+(624 kB gzip). Par scénario : articles 103, stock 143, clients 77, pos 186,
+fournisseurs 77, verrou 12, employes 20, tresorerie 68, depenses 27, echecs 28,
+horloge 13, audit 13, schema 14, historiques 27, parametres 150, entreprise 37,
+pilotage 77, rapports 37, revue 16.
 
-Date le relevé quand tu le refais. Celui du 26 décembre annonçait 847 / 70, et
+Date le relevé quand tu le refais. Celui du 28 décembre 2026 annonçait
+1 174 / 84 / 960, celui du 26 décembre 847 / 70, et
 celui d'avant 746 / 744 / 17 sans avoir été repris depuis : l'écart ne s'est vu
 qu'en recomptant, et un repère faux ne détecte plus rien — c'est le garde-fou
 qui dérive avant le code.
@@ -1142,6 +1144,15 @@ sinon maison mère —, `IDENTITE_ENSEIGNE_QUERY` + `identiteMenu` pour le nom
 commercial, la raison sociale et la forme juridique ; plus rien d'écrit en
 dur dans `MainLayout.tsx`).
 
+**Livré en 1.5.3, le 2 janvier 2027** (installeur
+`dist-windows/QuincaPro_1.5.3_x64-setup.exe`, 13 h 10, non signé, SHA-256
+`33b3d23f…a41bd4`, construit sur le commit `c0b71d1` plus la montée de version
+non commitée ; guide `Guide-QuincaPro-1.5.3.pdf` à côté ; CHANGELOG section
+1.5.3) : la colonne « Dépôt » de la liste des articles, à l'écran et sur le
+catalogue imprimé ; l'import du catalogue par une fenêtre (colonnes à
+importer, modèle, validation avec le dépôt), stock initial et stock minimum
+compris (§ 7). Aucune migration propre à cette version.
+
 **Livré en 1.5.2, le 31 décembre 2026** (installeur
 `dist-windows/QuincaPro_1.5.2_x64-setup.exe`, 12 h 02, non signé, SHA-256
 `b95f91ed…747bfc`, construit sur le commit `7e8a75d` plus la montée de version
@@ -1199,16 +1210,11 @@ le 22 novembre.
 stock, catégories de trésorerie, menu **Rapports** (marge par catégorie),
 pagination de vingt écrans, impression reprise de bout en bout.
 
-**Depuis 1.5.2, pas encore dans un installeur** (CHANGELOG, section « Non
-publié ») : la colonne « Dépôt » de la liste des articles, à l'écran et sur le
-catalogue imprimé ; l'import du catalogue par une fenêtre (colonnes à
-importer, modèle, validation avec le dépôt), stock initial et stock minimum
-compris (§ 7). Aucune migration.
-
 ### Resté en suspens
 
-0. **Avant de déployer l'installeur 1.5.2 sur les postes** (consignes dans les
-   sections 1.5.2 et 1.5.0 du CHANGELOG) : les migrations `20261227000000` à
+0. **Avant de déployer l'installeur 1.5.3 (ou 1.5.2) sur les postes** — la
+   1.5.3 n'ajoute aucune migration, elle demande les mêmes que la 1.5.2
+   (consignes dans les sections 1.5.2 et 1.5.0 du CHANGELOG) : les migrations `20261227000000` à
    `20261228100000` sont appliquées sur Supabase — dit par l'utilisateur le
    28 décembre 2026, non vérifié d'ici. **Restent `20261228200000`**
    (fonctions internes fermées), **`20261228300000`** (codes des refus) et
