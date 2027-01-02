@@ -508,6 +508,34 @@ dans les 43 fichiers d'écran.
   UTC+0 — sans effet en Côte d'Ivoire, non aligné. La fiche **imprimée** prend
   toute la période choisie, ou les 30 derniers sans période
   (`mouvementsAImprimer`).
+- **La colonne « Dépôt » de la liste des articles** (demande du 2 janvier
+  2027) : un article n'a pas de dépôt attitré, il est dans chaque dépôt où il
+  lui **reste** du stock — ligne à zéro écartée, au millième
+  (`core/articles/depotsArticle.ts`), stock négatif gardé (l'écart est là).
+  Lue par sa propre requête vivante (`DEPOTS_DES_ARTICLES_QUERY`,
+  `useDepotsDesArticles`), pas en sous-requête d'`articlesQuery` : une vente
+  ne doit pas relire le catalogue. La case passe à la ligne entre deux dépôts
+  (11 rem au plus) ; le tableau, lui, mesurait 1 064 px sans elle — il
+  tenait juste à 1440 px de fenêtre ; avec elle il mesure jusqu'à 1 264 px et
+  ne tient qu'à partir de 1 620 px environ (1920 : tout tient). En dessous, la
+  colonne Actions se rejoint en faisant défiler le tableau. Aucun tableau n'épingle de colonne : ne
+  pas en introduire sans l'accord de l'utilisateur.
+- **Le stock initial d'un import de catalogue** (demande du 2 janvier 2027)
+  est un **inventaire d'ouverture**, pas un achat : un seul bon `INVENTAIRE`
+  pour le fichier (préfixe de la nature `inventaire`), écrit dans la
+  transaction qui crée les articles (`ArticlesRepository.importMany(…, stock)`
+  → `StockRepository.stockOuvertureDansTransaction`), chaque ligne valorisée
+  au prix d'achat. Pour cela `appliquerMouvement` pondère désormais le coût
+  d'un inventaire **qui trouve plus** quand on lui donne un coût — comme le
+  serveur, qui pondère toute hausse portant un `cout_unitaire`. L'inventaire
+  du menu Stock n'en donne pas : inchangé. Droit : `stock.inventaire` ; sans
+  lui, articles créés, stock non saisi, compté dans `stockNonSaisi`. Les
+  colonnes de l'import vivent dans `COLONNES_IMPORT_ARTICLES`
+  (`core/articles/importArticles.ts`) : l'écran, le modèle téléchargeable et
+  `ENTETES_IMPORT` en sont tirés — ne pas recopier une liste d'entêtes
+  ailleurs. La fenêtre (`ImportArticlesModal`) n'écrit rien avant « Valider »
+  et **attend que droits et dépôts soient lus** : pendant la lecture, `peut()`
+  répond non, et un clic aurait importé sans le stock (trouvé par l'e2e).
 - **Les permissions** : « un droit qu'on n'aurait aucune raison de retirer n'a
   pas à être une permission ». Le catalogue vit dans
   `core/parametres/permissions.ts`, pas dans un CHECK Postgres : ajouter une
@@ -1170,6 +1198,12 @@ le 22 novembre.
 0.4.0 (3 novembre) est la version précédente : remise en francs à l'entrée en
 stock, catégories de trésorerie, menu **Rapports** (marge par catégorie),
 pagination de vingt écrans, impression reprise de bout en bout.
+
+**Depuis 1.5.2, pas encore dans un installeur** (CHANGELOG, section « Non
+publié ») : la colonne « Dépôt » de la liste des articles, à l'écran et sur le
+catalogue imprimé ; l'import du catalogue par une fenêtre (colonnes à
+importer, modèle, validation avec le dépôt), stock initial et stock minimum
+compris (§ 7). Aucune migration.
 
 ### Resté en suspens
 

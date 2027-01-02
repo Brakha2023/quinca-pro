@@ -1102,11 +1102,12 @@ exactement comme avant la validation.</p>
 <p><span class="chemin-ui">Catalogue</span> tient les articles de la filiale : code, désignation,
 famille, prix de vente, seuils de stock.</p>
 <ul>
+  <li>La colonne <strong>Dépôt</strong> de la liste dit où se trouve chaque article : le ou les dépôts où il lui reste du stock, séparés par des virgules. Laissez la souris sur la case pour lire la quantité de chaque dépôt (« Magasin central : 10 · Réserve : 2,5 »). Un tiret veut dire qu'il n'en reste nulle part ; un dépôt vidé par une vente ou un transfert disparaît de la case. La colonne figure aussi sur le catalogue imprimé.</li>
   <li><strong>Détail</strong> d'un article : stock par dépôt, activité commerciale, mouvements de stock, et <em>Imprimer la fiche</em>. Les mouvements se lisent par pages de 25 (le nombre par page se change en bas de la liste) et se filtrent par dates — voir l'encadré ci-dessous.</li>
   <li><strong>Modifier les prix de vente</strong> est un droit à part : sans lui, la fiche article montre le prix de vente et le prix VIP sans les laisser changer.</li>
   <li>L'onglet <strong>Dépôts</strong> du catalogue demande la permission <em>Gérer les dépôts</em> ; sans elle, il n'apparaît pas.</li>
   <li><strong>Poids unitaire (tonne)</strong> : un champ facultatif de la fiche, qui fait apparaître le tonnage sur les bons d'entrée et de commande — voir l'encadré ci-dessous.</li>
-  <li><strong>Importer Excel</strong> charge un export de l'ancien logiciel. Le nombre d'articles importés est annoncé, et chaque ligne rejetée est expliquée.</li>
+  <li><strong>Importer Excel</strong> charge un catalogue : un export de l'ancien logiciel ou le modèle à télécharger depuis la fenêtre d'import. La fenêtre montre d'abord les <strong>colonnes à importer</strong> — code, désignation, famille, prix d'achat, prix de vente, <strong>stock initial</strong>, <strong>stock minimum</strong> —, puis, une fois le fichier choisi, ce qu'elle y a trouvé et demande le <strong>dépôt</strong> du stock initial avant de valider. Voir le pas à pas ci-dessous.</li>
   <li><strong>Désactiver</strong> retire l'article du comptoir et des écrans de saisie sans rien effacer de ce qu'il a vendu. C'est le geste courant, celui d'un article qu'on ne vend plus.</li>
   <li><strong>Supprimer</strong> (la corbeille) efface pour de bon un article <em>qui n'a jamais servi</em> : faute de frappe, doublon, ligne d'import malheureuse. Dès qu'il a une ligne de vente, un mouvement de stock, une commande, un devis ou du stock dans un dépôt, l'application refuse et dit ce qui le retient.</li>
   <li><em>Imprimer / PDF</em> sort le catalogue complet, qui se poursuit de page en page.</li>
@@ -1132,6 +1133,35 @@ famille, prix de vente, seuils de stock.</p>
   <strong>d'aujourd'hui</strong> — c'est le poids réel du sac qu'on charge qui intéresse le
   transporteur — là où son code, sa désignation et son unité restent la photo du jour de la
   saisie.</p>
+</div>
+
+<div class="pasapas">
+  <div class="etiquette">Pas à pas — importer un catalogue avec son stock initial</div>
+  <ol>
+    <li>Dans <span class="chemin">Catalogue</span>, cliquez <em>Importer Excel</em>. La fenêtre liste les
+      <strong>colonnes à importer</strong>, leurs autres noms acceptés et ce que vaut une colonne absente.
+      Seules <strong>Code</strong> et <strong>Désignation</strong> sont obligatoires. <em>Télécharger le
+      modèle</em> donne un classeur déjà titré : <code>CODE</code>, <code>DESIGNATION</code>,
+      <code>FAMILLE</code>, <code>P. ACHAT</code>, <code>P. VENTE</code>, <code>STOCK_INITIAL</code>,
+      <code>STOCK_MINIMUM</code>.</li>
+    <li>Remplissez <strong>STOCK_INITIAL</strong> avec la quantité en rayon le jour de l'import, et
+      <strong>STOCK_MINIMUM</strong> avec le seuil d'alerte. Des nombres, pas des formules ; une quantité
+      négative fait écarter la ligne.</li>
+    <li><em>Choisir le fichier</em>. Rien n'est encore écrit : la fenêtre <strong>Valider l'importation</strong>
+      montre les colonnes trouvées (avec leur lettre dans Excel), le nombre d'articles à créer, un aperçu des
+      cinq premiers, et les lignes écartées avec leur raison — un code déjà au catalogue, par exemple.</li>
+    <li>Choisissez le <strong>dépôt du stock initial</strong> : le bouton <em>Valider l'importation</em> reste
+      grisé tant qu'il ne l'est pas. Si le fichier ne porte aucun stock initial, il n'y a pas de dépôt à
+      choisir.</li>
+    <li><em>Valider l'importation</em>. Les articles sont créés avec leur stock minimum, et leur stock entre
+      dans le dépôt par <strong>un seul bon d'inventaire</strong> pour tout le fichier, valorisé au prix
+      d'achat de chaque ligne. Le numéro du bon est annoncé ; il se retrouve dans l'historique des bons du
+      menu Stock, et la colonne <em>Dépôt</em> de la liste montre aussitôt où le stock est entré.</li>
+  </ol>
+  <p>Mettre du stock demande la permission <em>Saisir un inventaire</em>. Sans elle, la fenêtre le dit : les
+  articles sont créés, mais leur stock initial n'entre pas — il se saisit ensuite par
+  <span class="chemin">Stock → Inventaire</span>. L'import ne modifie jamais un article déjà au catalogue, ni
+  son stock : relancer le même fichier n'ajoute rien.</p>
 </div>
 
 <div class="pasapas">

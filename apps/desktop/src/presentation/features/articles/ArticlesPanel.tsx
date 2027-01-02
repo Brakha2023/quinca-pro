@@ -1,9 +1,8 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { Fragment, useState } from 'react';
 import { ArrowUpTrayIcon, CubeIcon, DocumentMagnifyingGlassIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
-import * as XLSX from 'xlsx';
 import Bouton from '../../components/ui/Bouton';
 import Carte from '../../components/ui/Carte';
-import { lignesDepuisGrille, margeArticle, type Article, type Cellule, type LigneImportArticle } from '../../../core/articles';
+import { detailDepots, libelleDepots, margeArticle, type Article, type PresenceDepot } from '../../../core/articles';
 import { ArticlesRepository } from '../../../infrastructure/powersync/repositories/ArticlesRepository';
 import { usePagination } from '../../hooks/usePagination';
 import { useRepository } from '../../hooks/useRepository';
@@ -13,7 +12,8 @@ import Pagination from '../../components/ui/Pagination';
 import ArticleDetailsModal from './ArticleDetailsModal';
 import CatalogueDocument from './CatalogueDocument';
 import ArticleFormModal from './ArticleFormModal';
-import { useArticles, useFamilles } from './hooks';
+import ImportArticlesModal from './ImportArticlesModal';
+import { useArticles, useDepotsDesArticles, useFamilles } from './hooks';
 import { useConfirmation } from '../../confirmation/useConfirmation';
 import { usePermissions } from '../../auth/usePermissions';
 
@@ -23,16 +23,22 @@ interface Props {
 }
 
 /**
- * Lecture d'un export de catalogue : la ligne d'entêtes est repérée dans la
- * feuille (le nombre de lignes de titre varie d'un export à l'autre), puis
- * chaque colonne est suivie par son nom.
+ * Les dépôts d'un article, pour sa case de la liste. La case passe à la ligne
+ * entre deux dépôts, jamais au milieu d'un nom : « Réserve / Yopougon » se lit
+ * comme deux dépôts.
  */
-function lireFichierExcel(data: ArrayBuffer): LigneImportArticle[] {
-  const workbook = XLSX.read(data, { type: 'array' });
-  const sheet = workbook.Sheets[workbook.SheetNames[0] ?? ''];
-  if (!sheet) throw new Error('Fichier illisible : aucune feuille de calcul.');
-  const grille = XLSX.utils.sheet_to_json<Cellule[]>(sheet, { header: 1, blankrows: false, defval: null, raw: true });
-  return lignesDepuisGrille(grille);
+function DepotsArticle({ presences }: { presences: readonly PresenceDepot[] | undefined }) {
+  if (!presences || presences.length === 0) return <>{libelleDepots(presences)}</>;
+  return (
+    <>
+      {presences.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && ', '}
+          <span className="whitespace-nowrap">{p.depot_nom}</span>
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 function BadgeMarge({ article }: { article: Article }) {
@@ -46,7 +52,6 @@ export default function ArticlesPanel({ filialeId, filiale }: Props) {
   const notifier = useNotifier();
   const confirmer = useConfirmation();
   const { peut } = usePermissions();
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [recherche, setRecherche] = useState('');
   const [familleId, setFamilleId] = useState('');
@@ -56,11 +61,12 @@ export default function ArticlesPanel({ filialeId, filiale }: Props) {
   const [apercu, setApercu] = useState(false);
   /** Article dont on interroge le serveur : le bouton attend sa réponse. */
   const [verification, setVerification] = useState<string | null>(null);
-  /** Lecture et insertion du classeur : c'est là qu'on attend, pas au clic. */
-  const [importEnCours, setImportEnCours] = useState(false);
+  /** La fenêtre d'import : consignes, puis validation avec le dépôt du stock initial. */
+  const [importOuvert, setImportOuvert] = useState(false);
 
   const { articles, isLoading } = useArticles(filialeId, { recherche, familleId: familleId || null, inclureInactifs });
   const { familles, famillesParId } = useFamilles(filialeId, { actives: true });
+  const depotsParArticle = useDepotsDesArticles(filialeId);
   /*
    * Un catalogue de quincaillerie compte des milliers de références : tout
    * afficher d'un coup rendait la page lourde à ouvrir et interminable à
@@ -69,26 +75,6 @@ export default function ArticlesPanel({ filialeId, filiale }: Props) {
    */
   const pages = usePagination(articles.length, [recherche, familleId, inclureInactifs]);
   const affiches = pages.trancher(articles);
-
-  const handleImportExcel = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setImportEnCours(true);
-    try {
-      const lignes = lireFichierExcel(await file.arrayBuffer());
-      const { importes, ignores } = await repository.importMany(filialeId, lignes);
-      notifier('succes', `${importes} article(s) importé(s).`);
-      if (ignores.length > 0) {
-        const detail = ignores.slice(0, 5).map((i) => `ligne ${i.ligne} (${i.code || '—'}) : ${i.raison}`).join('\n');
-        notifier('info', `${ignores.length} ligne(s) ignorée(s) :\n${detail}${ignores.length > 5 ? '\n…' : ''}`);
-      }
-    } catch (error) {
-      notifier('erreur', error instanceof Error ? error.message : "Échec de l'import.");
-    } finally {
-      setImportEnCours(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
 
   const basculerActif = async (article: Article) => {
     const action = article.est_actif ? 'désactiver' : 'réactiver';
@@ -163,8 +149,7 @@ export default function ArticlesPanel({ filialeId, filiale }: Props) {
           </label>
         </div>
         <div className="flex gap-2">
-          <input ref={fileInputRef} type="file" accept=".xlsx,.xls" onChange={handleImportExcel} className="hidden" />
-          <Bouton onClick={() => fileInputRef.current?.click()} enCours={importEnCours} icone={ArrowUpTrayIcon} className="flex items-center gap-2 px-3 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-lg text-sm">Importer Excel</Bouton>
+          <Bouton onClick={() => setImportOuvert(true)} icone={ArrowUpTrayIcon} className="flex items-center gap-2 px-3 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-lg text-sm" data-testid="importer-articles">Importer Excel</Bouton>
           <Bouton onClick={() => setApercu(true)} icone={PrinterIcon} className="flex items-center gap-2 px-3 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-lg text-sm" data-testid="imprimer-catalogue">Imprimer</Bouton>
           <button
             onClick={() => setModal({ mode: 'creer' })}
@@ -194,6 +179,7 @@ export default function ArticlesPanel({ filialeId, filiale }: Props) {
                 <th className="px-3 py-2 text-left text-xs font-medium text-neutral-600 uppercase">Code</th>
                 <th className="px-3 py-2 text-left text-xs font-medium text-neutral-600 uppercase">Désignation</th>
                 <th className="px-3 py-2 text-left text-xs font-medium text-neutral-600 uppercase">Famille</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-neutral-600 uppercase">Dépôt</th>
                 <th className="px-3 py-2 text-right text-xs font-medium text-neutral-600 uppercase">P. Achat</th>
                 <th className="px-3 py-2 text-right text-xs font-medium text-neutral-600 uppercase">P. Vente</th>
                 <th className="px-3 py-2 text-right text-xs font-medium text-neutral-600 uppercase">P. VIP</th>
@@ -217,6 +203,20 @@ export default function ArticlesPanel({ filialeId, filiale }: Props) {
                     <span className="px-2 py-1 bg-neutral-100 rounded text-xs">
                       {(article.famille_id && famillesParId.get(article.famille_id)?.nom) || '—'}
                     </span>
+                  </td>
+                  {/*
+                    Le tableau ne coupe pas ses lignes (`.tableau`) ; cette case,
+                    si : un article réparti dans trois dépôts pousserait sinon
+                    les boutons d'action hors de l'écran.
+                  */}
+                  <td
+                    className="px-3 py-2 text-sm text-neutral-700"
+                    title={detailDepots(depotsParArticle.get(article.id))}
+                    data-testid={`depots-${article.code}`}
+                  >
+                    <div className="max-w-[11rem] whitespace-normal leading-snug">
+                      <DepotsArticle presences={depotsParArticle.get(article.id)} />
+                    </div>
                   </td>
                   <td className="px-3 py-2 text-sm text-right font-mono text-neutral-600">{formaterFcfa(article.prix_achat)}</td>
                   <td className="px-3 py-2 text-sm text-right font-mono font-medium text-neutral-900">{formaterFcfa(article.prix_vente)}</td>
@@ -283,11 +283,14 @@ export default function ArticlesPanel({ filialeId, filiale }: Props) {
         <CatalogueDocument
           articles={articles}
           nomFamille={(id) => (id && famillesParId.get(id)?.nom) || '—'}
+          depotsArticle={(id) => libelleDepots(depotsParArticle.get(id))}
           filiale={filiale}
           filtres={{ recherche, familleNom: (familleId && famillesParId.get(familleId)?.nom) || null, inclureInactifs }}
           onClose={() => setApercu(false)}
         />
       )}
+
+      {importOuvert && <ImportArticlesModal filialeId={filialeId} onClose={() => setImportOuvert(false)} />}
 
       {detailId && (
         <ArticleDetailsModal filialeId={filialeId} articleId={detailId} filiale={filiale} onClose={() => setDetailId(null)} />

@@ -125,6 +125,11 @@ export const STOCK_VIDE: EtatStock = { quantite: 0, quantite_reservee: 0, cout_m
  * - Sorties : refusées si la quantité disponible (quantité − réservée) est insuffisante,
  *   sauf `autoriserNegatif` (ajustements assumés).
  * - Inventaire : `quantite` est la quantité comptée ; le mouvement enregistre l'écart.
+ *   Un surplus ne déplace le coût moyen que si l'on dit ce qu'il vaut
+ *   (`coutUnitaire`) : c'est le stock d'ouverture d'un import de catalogue,
+ *   valorisé au prix d'achat du fichier. L'inventaire du menu Stock n'en donne
+ *   pas et laisse le coût tel quel. Le serveur fait de même
+ *   (`cumuler_mouvement_stock` pondère toute hausse qui porte un coût).
  */
 export function appliquerMouvement(
   etat: EtatStock,
@@ -159,6 +164,9 @@ export function appliquerMouvement(
     }
     case 0: {
       apres = quantite;
+      if (apres > avant && coutUnitaire != null && coutUnitaire >= 0) {
+        coutMoyen = calculerCoutMoyenPondere(avant, etat.cout_moyen, apres - avant, coutUnitaire);
+      }
       break;
     }
   }

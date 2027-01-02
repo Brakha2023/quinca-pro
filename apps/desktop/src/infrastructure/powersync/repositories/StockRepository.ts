@@ -714,6 +714,33 @@ export class StockRepository extends BaseRepository {
   }
 
   /**
+   * Stock d'ouverture d'articles, dans une transaction ouverte par l'appelant :
+   * l'import du catalogue, qui crée les articles et leur stock d'un seul tenant
+   * — si l'un échoue, rien n'est écrit.
+   *
+   * C'est un **inventaire** : la quantité du fichier est une quantité comptée,
+   * pas un achat, et n'a rien à faire dans les entrées d'un fournisseur. Un
+   * seul bon pour tout le fichier, numéroté comme ceux du menu Stock, et chaque
+   * ligne valorisée au coût donné (le prix d'achat du fichier), sans quoi le
+   * stock repris vaudrait zéro franc. Rend `null` quand rien n'est à entrer.
+   */
+  async stockOuvertureDansTransaction(
+    tx: Transaction,
+    ctx: ContexteMouvement,
+    depotId: string,
+    lignes: ReadonlyArray<{ article_id: string; quantite: number; cout_unitaire: number | null }>,
+    motif: string,
+  ): Promise<{ reference: string; referenceCourte: string | null } | null> {
+    const aEntrer = lignes.filter((l) => l.quantite > 0);
+    if (aEntrer.length === 0) return null;
+    const numeros = numerosDuBon(null, await this.prefixePiece(tx, ctx.filialeId, 'inventaire'));
+    for (const ligne of aEntrer) {
+      await this.appliquer(tx, ctx, depotId, 'INVENTAIRE', ligne, numeros.reference, motif, { referenceCourte: numeros.referenceCourte });
+    }
+    return numeros;
+  }
+
+  /**
    * L'état d'un article dans un dépôt. Prend n'importe quel lecteur — une
    * transaction ouverte, ou la base elle-même quand on ne fait que lire
    * (`impactCorrectionEntree` renseigne un écran, il n'écrit rien).

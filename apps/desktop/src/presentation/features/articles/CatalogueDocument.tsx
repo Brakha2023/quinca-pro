@@ -5,6 +5,8 @@ import { formaterDate, formaterFcfa } from '../../hooks/useFormatage';
 interface Props {
   articles: Article[];
   nomFamille: (id: string | null) => string;
+  /** Les dépôts où l'article a du stock, tels que les montre la liste. */
+  depotsArticle: (id: string) => string;
   filiale: { nom: string; adresse?: string | null; telephone?: string | null };
   filtres: { recherche: string; familleNom: string | null; inclureInactifs: boolean };
   onClose: () => void;
@@ -18,7 +20,7 @@ interface Props {
  * en-tête de la maison, périmètre de la liste, et un tableau qui se poursuit
  * de page en page avec ses entêtes.
  */
-export default function CatalogueDocument({ articles, nomFamille, filiale, filtres, onClose }: Props) {
+export default function CatalogueDocument({ articles, nomFamille, depotsArticle, filiale, filtres, onClose }: Props) {
   const recap = recapCatalogue(articles);
   const edite = formaterDate(new Date().toISOString());
 
@@ -45,6 +47,7 @@ export default function CatalogueDocument({ articles, nomFamille, filiale, filtr
             <th>Code</th>
             <th>Désignation</th>
             <th>Famille</th>
+            <th>Dépôt</th>
             <th>Unité</th>
             <th className="num">P. achat</th>
             <th className="num">P. vente</th>
@@ -59,6 +62,7 @@ export default function CatalogueDocument({ articles, nomFamille, filiale, filtr
               <td className="document-code">{a.code}</td>
               <td>{a.designation}{!a.est_actif && ' (inactif)'}</td>
               <td>{nomFamille(a.famille_id)}</td>
+              <td data-testid="depots-imprimes">{depotsArticle(a.id)}</td>
               <td>{a.unite}</td>
               <td className="num">{formaterFcfa(a.prix_achat)}</td>
               <td className="num">{formaterFcfa(a.prix_vente)}</td>
@@ -75,7 +79,7 @@ export default function CatalogueDocument({ articles, nomFamille, filiale, filtr
         */}
         <tfoot>
           <tr>
-            <td colSpan={9} className="document-liste-pied">
+            <td colSpan={10} className="document-liste-pied">
               Catalogue des articles · {filiale.nom} · édité le {edite} · {recap.nombre} article(s)
             </td>
           </tr>

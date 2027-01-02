@@ -13,6 +13,50 @@ déployer les postes) · **Attention** (ce qui change pour les utilisateurs).
 
 ---
 
+## Non publié — depuis 1.5.2
+
+Pas encore d'installeur : cette section prendra le numéro et la date du prochain.
+
+### Ajouté
+
+- **La colonne « Dépôt » dans la liste des articles** (Catalogue → Articles). Elle nomme le ou
+  les dépôts où l'article a encore du stock, par ordre alphabétique ; au survol, la quantité de
+  chacun. Un tiret : il n'en reste nulle part. Un dépôt retombé à zéro n'est plus cité ; un stock
+  négatif l'est, puisque l'écart est dans ce dépôt-là. La colonne suit les ventes et les
+  transferts en direct, et figure aussi sur le catalogue imprimé.
+- **Le stock initial et le stock minimum à l'import du catalogue** (Catalogue → Importer Excel).
+  Deux colonnes de plus sont lues : `STOCK_INITIAL` (ou *Stock initial*, *Stock d'ouverture*,
+  *Stock*, *Quantité*, *Qte*) et `STOCK_MINIMUM` (ou *Stock_minimun*, *Stock min*, *Seuil*,
+  *Seuil d'alerte*). Le stock minimum est posé sur l'article ; le stock initial entre dans le
+  dépôt choisi par **un seul bon d'inventaire** pour tout le fichier, numéroté comme ceux du
+  menu Stock, valorisé au prix d'achat de chaque ligne, dans la même écriture que les articles
+  — l'un ne peut pas rester sans l'autre. Une quantité négative fait écarter la ligne.
+
+### Modifié
+
+- **L'import du catalogue passe par une fenêtre**, comme celui des clients et des
+  fournisseurs. Elle affiche d'abord les **colonnes à importer** (leurs autres noms acceptés, ce
+  que vaut une colonne absente) et propose un **modèle** à télécharger. Une fois le fichier
+  choisi, rien n'est écrit : l'étape **Valider l'importation** montre les colonnes trouvées avec
+  leur lettre Excel, le nombre d'articles à créer, un aperçu, les lignes écartées et leur raison,
+  et demande le **dépôt** du stock initial — la validation reste grisée tant qu'il n'est pas
+  choisi.
+
+### Attention
+
+- Mettre du stock à l'import demande la permission **Saisir un inventaire**. Sans elle, la
+  fenêtre le dit, les articles sont créés et leur stock initial n'entre pas ; il se saisit
+  ensuite par Stock → Inventaire.
+- Un export de l'ancien logiciel qui porte une colonne **STOCK** ou **QUANTITÉ** voit désormais
+  cette colonne lue comme stock initial : la fenêtre de validation l'annonce et demande un
+  dépôt avant d'écrire.
+
+Aucune migration : la colonne « Dépôt » se lit dans les lignes de stock déjà présentes sur le
+poste, et le bon d'ouverture est un inventaire, type que le serveur connaît et dont il recalcule
+déjà le stock et le coût moyen (`cumuler_mouvement_stock`).
+
+---
+
 ## 1.5.2 — 31 décembre 2026
 
 Les comptes de tiers se lisent facture par facture et se corrigent : chaque facture d'un compte

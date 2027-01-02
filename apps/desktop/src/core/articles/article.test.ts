@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { articleFormSchema, articleFromRow, preparerImport } from './article';
+import { articleFormSchema, articleFromRow, preparerImport, stockInitialDesLignes } from './article';
 
 describe('articleFormSchema', () => {
   it('normalise le code et convertit les nombres saisis', () => {
@@ -58,5 +58,35 @@ describe('preparerImport', () => {
     );
     expect(valides.map((v) => v.code)).toEqual(['A1']);
     expect(ignores.map((i) => i.ligne)).toEqual([2, 3, 4]);
+  });
+
+  it('écarte un stock initial ou un stock minimum négatif, sans prendre le code', () => {
+    const base = { designation: 'X', prix_achat: 1, prix_vente: 2, famille_nom: 'DIV' };
+    const { valides, ignores } = preparerImport(
+      [
+        { ...base, code: 'NEG', stock_initial: -3 },
+        { ...base, code: 'MIN', stock_min: -1 },
+        // Le même code, corrigé plus bas dans le fichier : la ligne fautive ne le réserve pas.
+        { ...base, code: 'NEG', stock_initial: 3 },
+      ],
+      new Set(),
+    );
+    expect(ignores).toEqual([
+      { ligne: 1, code: 'NEG', raison: 'stock initial négatif' },
+      { ligne: 2, code: 'MIN', raison: 'stock minimum négatif' },
+    ]);
+    expect(valides.map((v) => [v.code, v.stock_initial])).toEqual([['NEG', 3]]);
+  });
+});
+
+describe('stockInitialDesLignes', () => {
+  it('compte les articles qui ont du stock, et les unités qui entrent', () => {
+    const base = { designation: 'X', prix_achat: 1, prix_vente: 2, famille_nom: 'DIV' };
+    expect(stockInitialDesLignes([
+      { ...base, code: 'A', stock_initial: 120 },
+      { ...base, code: 'B', stock_initial: 0 },
+      { ...base, code: 'C' },
+      { ...base, code: 'D', stock_initial: 2.5 },
+    ])).toEqual({ articles: 2, quantite: 122.5 });
   });
 });

@@ -6,14 +6,17 @@ import {
   VENTES_VIDES,
   articleFromRow,
   depotFromRow,
+  depotsParArticle,
   familleFromRow,
   totauxStock,
+  type LigneStockDepot,
   type PeriodeMouvements,
   type StockDepot,
   type VentesArticle,
 } from '../../../core/articles';
 import {
   ARTICLE_QUERY,
+  DEPOTS_DES_ARTICLES_QUERY,
   STOCK_ARTICLE_QUERY,
   VENTES_ARTICLE_QUERY,
   VENTES_MENSUELLES_ARTICLE_QUERY,
@@ -51,6 +54,15 @@ export function useDepots(filialeId: string | null, { actifs = false } = {}) {
   const { data, isLoading } = useQuery<DepotRow>(actifs ? DEPOTS_ACTIFS_QUERY : DEPOTS_QUERY, [filialeId ?? '']);
   const depots = useMemo(() => data.map(depotFromRow), [data]);
   return { depots, isLoading };
+}
+
+/**
+ * Dépôts où chaque article de la filiale a du stock, pour la colonne « Dépôt »
+ * de la liste. Suivi en temps réel : une vente qui vide un dépôt l'en retire.
+ */
+export function useDepotsDesArticles(filialeId: string | null) {
+  const { data } = useQuery<LigneStockDepot>(DEPOTS_DES_ARTICLES_QUERY, [filialeId ?? '']);
+  return useMemo(() => depotsParArticle(data), [data]);
 }
 
 /** Un article suivi en temps réel (la fiche se met à jour si le prix change ailleurs). */

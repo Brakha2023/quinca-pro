@@ -6,6 +6,28 @@ const { ouvrirNavigateur, simulerSession, verifier, BASE_URL } = require('./brow
 const texteDe = async (locator) => (await locator.textContent()).replace(/\s+/g, ' ');
 const texteContient = async (locator, attendu) => (await texteDe(locator)).includes(attendu);
 
+/** Un classeur Excel en mémoire, d'une feuille. */
+const classeurXls = (lignes) => {
+  const XLSX = require('xlsx');
+  const livre = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(livre, XLSX.utils.aoa_to_sheet(lignes), 'A');
+  return XLSX.write(livre, { type: 'buffer', bookType: 'xls' });
+};
+
+/**
+ * L'import passe par sa fenêtre : consignes, choix du fichier, puis l'étape de
+ * validation — rien n'est écrit avant. Rend la fenêtre, arrêtée à la validation.
+ */
+async function ouvrirImport(page, nom, buffer) {
+  await page.getByTestId('importer-articles').click();
+  const fenetre = page.locator('[role=dialog][aria-label="Importer un catalogue"]');
+  await fenetre.getByTestId('consignes-import-articles').waitFor();
+  await page.setInputFiles('[data-testid=fichier-articles]', { name: nom, mimeType: 'application/vnd.ms-excel', buffer });
+  const validation = page.locator('[role=dialog][aria-label="Valider l\'importation"]');
+  await validation.getByTestId('bilan-import-articles').waitFor();
+  return validation;
+}
+
 (async () => {
   const { browser, page, erreurs } = await ouvrirNavigateur();
   const { filialeId } = await simulerSession(page);
@@ -97,6 +119,39 @@ const texteContient = async (locator, attendu) => (await texteDe(locator)).inclu
   await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 2);
   verifier((await page.locator('tbody tr').count()) === 2, 'articles listés en temps réel');
 
+  console.log('Colonne « Dépôt »');
+  // Le stock arrive par sa propre requête, après les articles : on attend le
+  // texte de la cellule, pas seulement la ligne.
+  const depotsDe = (code) => page.getByTestId(`depots-${code}`);
+  const attendreDepots = (code, attendu) => page.waitForFunction(
+    ([c, a]) => document.querySelector(`[data-testid="depots-${c}"]`)?.textContent.trim() === a, [code, attendu]);
+  verifier((await page.locator('thead th', { hasText: 'Dépôt' }).count()) === 1, 'dépôt : la colonne a son entête');
+  await attendreDepots('ROB-01', 'Magasin central');
+  verifier((await depotsDe('ROB-01').getAttribute('title')) === 'Magasin central : 10', 'dépôt : l’article stocké nomme son dépôt, la quantité au survol');
+  verifier((await depotsDe('CIM-50').textContent()).trim() === '—', 'dépôt : un article sans stock n’en nomme aucun');
+
+  // Une part du stock passe dans un second dépôt : la colonne suit, sans recharger.
+  const reserve = await page.evaluate(async (F) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    const { DepotsRepository } = await import('/src/infrastructure/powersync/repositories/DepotsRepository.ts');
+    const depotId = await new DepotsRepository(db).create(F, { code: 'RES', nom: 'Réserve', adresse: '', responsable: '' });
+    const article = await db.get("SELECT id FROM articles WHERE filiale_id = ? AND code = 'ROB-01'", [F]);
+    const id = crypto.randomUUID();
+    await db.execute('INSERT INTO stocks (id, article_id, depot_id, filiale_id, quantite, quantite_reservee, quantite_disponible, cout_moyen) VALUES (?, ?, ?, ?, 2.5, 0, 2.5, 8500)',
+      [id, article.id, depotId, F]);
+    return id;
+  }, filialeId);
+  await attendreDepots('ROB-01', 'Magasin central, Réserve');
+  verifier((await depotsDe('ROB-01').getAttribute('title')) === 'Magasin central : 10 · Réserve : 2,5', 'dépôt : deux dépôts nommés, triés, la quantité de chacun au survol');
+
+  // Le dépôt vidé n'est plus cité.
+  await page.evaluate(async (id) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    await db.execute('UPDATE stocks SET quantite = 0, quantite_disponible = 0 WHERE id = ?', [id]);
+  }, reserve);
+  await attendreDepots('ROB-01', 'Magasin central');
+  verifier(true, 'dépôt : un dépôt vidé disparaît de la colonne');
+
   await page.getByRole('button', { name: 'Nouvel article' }).click();
   await page.locator('#article-form input[name=code]').fill('PEI-20L');
   await page.locator('#article-form input[name=designation]').fill('Peinture 20L');
@@ -146,28 +201,112 @@ const texteContient = async (locator, attendu) => (await texteDe(locator)).inclu
   console.log('Import d’un export de catalogue');
   // Classeur .xls de la même forme que les exports ETAT_LISTEARTICLE :
   // un titre, la ligne d'entêtes, les articles, une ligne de totaux.
-  const classeur = (() => {
-    const XLSX = require('xlsx');
-    const feuille = XLSX.utils.aoa_to_sheet([
-      ['CATALOGUE ARTICLE [ Revente (Produits finis) ]'],
-      ['CODE', 'DESIGNATION', 'P. ACHAT', 'P. VENTE', 'FAMILLE'],
-      ['01408202625001', '250001 METRE CARREAU 25/40', 2166, 2500, 'CARREAU'],
-      ['ABAT3', 'ABATANT WC INDUSTRAP', 1080, 1100, 'PLOMBERIE'],
-      ['ROB-01', 'Doublon à ignorer', 1, 2, 'SANITAIRE'],
-      [null, 'TOTAL GENERAL', 3247, 3602, null],
-    ]);
-    const livre = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(livre, feuille, 'A');
-    return XLSX.write(livre, { type: 'buffer', bookType: 'xls' });
-  })();
+  const classeur = classeurXls([
+    ['CATALOGUE ARTICLE [ Revente (Produits finis) ]'],
+    ['CODE', 'DESIGNATION', 'P. ACHAT', 'P. VENTE', 'FAMILLE'],
+    ['01408202625001', '250001 METRE CARREAU 25/40', 2166, 2500, 'CARREAU'],
+    ['ABAT3', 'ABATANT WC INDUSTRAP', 1080, 1100, 'PLOMBERIE'],
+    ['ROB-01', 'Doublon à ignorer', 1, 2, 'SANITAIRE'],
+    [null, 'TOTAL GENERAL', 3247, 3602, null],
+  ]);
   await page.locator('input[type=search]').fill('');
-  await page.setInputFiles('input[type=file]', { name: 'ETAT_LISTEARTICLE.xls', mimeType: 'application/vnd.ms-excel', buffer: classeur });
+
+  // Les consignes d'abord : les colonnes à importer, avant de choisir le fichier.
+  await page.getByTestId('importer-articles').click();
+  const consignes = page.getByTestId('consignes-import-articles');
+  await consignes.waitFor();
+  const lignesConsignes = consignes.locator('[data-testid=colonnes-import-articles] tbody tr');
+  verifier((await lignesConsignes.count()) === 7
+    && await texteContient(consignes.getByTestId('colonne-import-stock_initial'), 'STOCK_INITIAL')
+    && await texteContient(consignes.getByTestId('colonne-import-stock_min'), 'STOCK_MINIMUM')
+    && await texteContient(consignes.getByTestId('colonne-import-code'), 'le fichier est refusé'),
+    'import : les sept colonnes à importer sont affichées avant le choix du fichier, stock initial et minimum compris');
+  const telechargement = page.waitForEvent('download');
+  await page.getByTestId('telecharger-modele-articles').click();
+  const modele = await telechargement;
+  const cheminModele = await modele.path();
+  const feuilleModele = (() => {
+    const XLSX = require('xlsx');
+    const livre = XLSX.readFile(cheminModele);
+    return XLSX.utils.sheet_to_json(livre.Sheets[livre.SheetNames[0]], { header: 1 });
+  })();
+  verifier(modele.suggestedFilename().startsWith('modele-import-articles')
+    && feuilleModele[0].join('|') === 'CODE|DESIGNATION|FAMILLE|P. ACHAT|P. VENTE|STOCK_INITIAL|STOCK_MINIMUM',
+    `modèle : téléchargeable, avec les colonnes à importer (${feuilleModele[0].join(' | ')})`);
+  await page.keyboard.press('Escape');
+
+  const validationHistorique = await ouvrirImport(page, 'ETAT_LISTEARTICLE.xls', classeur);
+  verifier(await texteContient(validationHistorique.getByTestId('colonne-trouvee-prix_achat'), '« P. ACHAT », colonne C')
+    && (await validationHistorique.getByTestId('colonne-trouvee-stock_initial').getAttribute('data-trouvee')) === 'non',
+    'validation : les colonnes trouvées dans le fichier, et celles qui manquent');
+  verifier(await texteContient(validationHistorique.getByTestId('bilan-import-articles'), '2 article(s) à créer')
+    && await texteContient(validationHistorique.getByTestId('lignes-ecartees-articles'), 'ROB-01 : code déjà présent'),
+    'validation : ce qui sera créé et ce qui sera écarté, annoncés avant d’écrire');
+  verifier(await texteContient(validationHistorique.getByTestId('depot-import-articles'), 'aucun stock initial'), 'validation : sans stock initial, aucun dépôt à choisir');
+  verifier((await page.evaluate(async () => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    return (await db.get("SELECT COUNT(*) AS n FROM articles WHERE code = 'ABAT3'")).n;
+  })) === 0, 'validation : rien n’est écrit avant d’avoir validé');
+  await validationHistorique.getByTestId('valider-import-articles').click();
   await page.locator('[aria-live]', { hasText: '2 article(s) importé(s)' }).waitFor();
   verifier(true, 'import : 2 nouveaux articles, titre et totaux écartés');
   await page.locator('[aria-live]', { hasText: 'code déjà présent' }).waitFor();
   verifier(true, 'import : code déjà présent signalé ligne par ligne');
   await page.locator('tbody tr', { hasText: '01408202625001' }).waitFor();
   verifier(true, 'import : le premier article de la feuille n’est pas perdu');
+
+  console.log('Import avec stock initial et stock minimum');
+  const reprise = classeurXls([
+    ['CODE', 'DESIGNATION', 'FAMILLE', 'P. ACHAT', 'P. VENTE', 'STOCK_INITIAL', 'STOCK_MINIMUN'],
+    ['QUI-01', 'Cadenas laiton 40 mm', 'PLOMBERIE', 2000, 3000, 40, 10],
+    ['QUI-02', 'Charnière 100 mm', 'PLOMBERIE', 500, 800, 0, 3],
+    ['QUI-03', 'Serrure 3 points', 'PLOMBERIE', 9000, 12000, -2, 1],
+  ]);
+  const validation = await ouvrirImport(page, 'REPRISE.xls', reprise);
+  verifier(await texteContient(validation.getByTestId('colonne-trouvee-stock_initial'), '« STOCK_INITIAL », colonne F')
+    && await texteContient(validation.getByTestId('colonne-trouvee-stock_min'), '« STOCK_MINIMUN », colonne G'),
+    'validation : stock initial et stock minimum reconnus, faute de frappe comprise');
+  verifier(await texteContient(validation.getByTestId('lignes-ecartees-articles'), 'QUI-03 : stock initial négatif'), 'validation : un stock négatif fait écarter la ligne');
+  const apercu = await texteDe(validation.getByTestId('apercu-import-articles'));
+  verifier(apercu.includes('Cadenas laiton 40 mm') && apercu.includes('40') && apercu.includes('10'), 'validation : l’aperçu montre le stock initial et le minimum de chaque ligne');
+
+  // Le dépôt se choisit : sans lui, rien ne se valide.
+  const choixDepot = validation.getByTestId('select-depot-import');
+  // Les droits et les dépôts se lisent à l'ouverture de la fenêtre : on attend la liste.
+  await choixDepot.waitFor();
+  verifier(await texteContient(validation.getByTestId('depot-import-articles'), 'Le stock initial de 1 article(s) (40 unité(s) au total)'), 'dépôt : la fenêtre dit ce qui va entrer');
+  verifier(await validation.getByTestId('valider-import-articles').isDisabled(), 'dépôt : pas de validation tant qu’il n’est pas choisi');
+  verifier((await choixDepot.locator('option').allTextContents()).join('|') === '— Choisir le dépôt —|Magasin central|Réserve', 'dépôt : les dépôts actifs de la filiale sont proposés');
+  await choixDepot.selectOption({ label: 'Magasin central' });
+  await validation.getByTestId('valider-import-articles').click();
+  const avis = page.locator('[aria-live]', { hasText: 'Stock initial de 1 article(s) entré au dépôt Magasin central' });
+  await avis.waitFor();
+  verifier(await texteContient(avis, '2 article(s) importé(s).') && /\(bon [A-Z]+-/.test(await texteDe(avis)), 'import : le bon d’inventaire d’ouverture est annoncé avec son numéro');
+
+  const repris = await page.evaluate(async (F) => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    const article = (code) => db.get('SELECT id, stock_min FROM articles WHERE filiale_id = ? AND code = ?', [F, code]);
+    const cadenas = await article('QUI-01');
+    const charniere = await article('QUI-02');
+    return {
+      minimums: [cadenas.stock_min, charniere.stock_min],
+      stock: await db.getAll('SELECT d.nom, s.quantite, s.cout_moyen FROM stocks s JOIN depots d ON d.id = s.depot_id WHERE s.article_id = ?', [cadenas.id]),
+      stockCharniere: (await db.get('SELECT COUNT(*) AS n FROM stocks WHERE article_id = ?', [charniere.id])).n,
+      mouvements: await db.getAll('SELECT type, quantite, cout_unitaire, motif FROM mouvements_stock WHERE article_id = ?', [cadenas.id]),
+      serrure: (await db.get("SELECT COUNT(*) AS n FROM articles WHERE code = 'QUI-03'")).n,
+    };
+  }, filialeId);
+  verifier(repris.minimums.join() === '10,3', 'import : le stock minimum de chaque article est posé');
+  verifier(repris.stock.length === 1 && repris.stock[0].nom === 'Magasin central' && repris.stock[0].quantite === 40 && repris.stock[0].cout_moyen === 2000,
+    `import : 40 en stock au Magasin central, valorisés au prix d’achat (${JSON.stringify(repris.stock)})`);
+  verifier(repris.stockCharniere === 0 && repris.serrure === 0, 'import : ni stock à zéro écrit, ni ligne écartée créée');
+  verifier(repris.mouvements.length === 1 && repris.mouvements[0].type === 'INVENTAIRE' && repris.mouvements[0].cout_unitaire === 2000
+    && repris.mouvements[0].motif.includes('import du catalogue « REPRISE.xls »'),
+    'import : un mouvement d’inventaire, valorisé, qui dit de quel fichier il vient');
+  await page.locator('input[type=search]').fill('QUI-01');
+  await page.waitForFunction(() => document.querySelector('[data-testid="depots-QUI-01"]')?.textContent.trim() === 'Magasin central');
+  verifier(true, 'import : la colonne « Dépôt » montre aussitôt où est entré le stock');
+  await page.locator('input[type=search]').fill('');
 
   console.log('Fiche article');
   await page.locator('[data-testid="detail-ROB-01"]').click();
@@ -272,16 +411,18 @@ const texteContient = async (locator, attendu) => (await texteDe(locator)).inclu
   // Un vrai catalogue, de la taille de celui de la maison : c'est ce volume
   // qui faisait apparaître le défaut (liste coupée à la hauteur de l'écran).
   const gros = (() => {
-    const XLSX = require('xlsx');
     const lignes = [['CODE', 'DESIGNATION', 'P. ACHAT', 'P. VENTE', 'FAMILLE']];
     for (let i = 1; i <= 120; i += 1) {
       lignes.push([`CAT-${String(i).padStart(3, '0')}`, `Article de catalogue ${i}`, 1000 + i, 1500 + i, 'CARREAU']);
     }
-    const livre = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(livre, XLSX.utils.aoa_to_sheet(lignes), 'A');
-    return XLSX.write(livre, { type: 'buffer', bookType: 'xls' });
+    return classeurXls(lignes);
   })();
-  await page.setInputFiles('input[type=file]', { name: 'CATALOGUE.xls', mimeType: 'application/vnd.ms-excel', buffer: gros });
+  const validationGros = await ouvrirImport(page, 'CATALOGUE.xls', gros);
+  verifier(await texteContient(validationGros.getByTestId('bilan-import-articles'), '120 article(s) à créer')
+    && (await validationGros.locator('[data-testid=apercu-import-articles] tbody tr').count()) === 5
+    && await texteContient(validationGros.getByTestId('bilan-import-articles'), '… et 115 autre(s)'),
+    'validation : un gros fichier s’annonce en cinq lignes d’aperçu, pas en entier');
+  await validationGros.getByTestId('valider-import-articles').click();
   await page.locator('[aria-live]', { hasText: '120 article(s) importé(s)' }).waitFor();
 
   // Le compte total se lit dans un attribut : le texte dit « 1 à 50 sur 123 »,
@@ -352,6 +493,9 @@ const texteContient = async (locator, attendu) => (await texteDe(locator)).inclu
   verifier(papier.includes('toutes familles · articles actifs seulement'), 'catalogue imprimé : périmètre de la liste annoncé');
   verifier(papier.includes('Marge moyenne'), 'catalogue imprimé : récapitulatif');
   verifier(papier.includes('ROB-01') && papier.includes('12 500 F'), 'catalogue imprimé : code et prix de vente');
+  verifier((await catalogue.locator('.document-liste thead th', { hasText: 'Dépôt' }).count()) === 1
+    && (await texteDe(catalogue.locator('[data-testid=ligne-catalogue]', { hasText: 'ROB-01' }).getByTestId('depots-imprimes'))).trim() === 'Magasin central',
+    'catalogue imprimé : la colonne « Dépôt », comme à l’écran');
   // Le défaut d'origine : la page entière partait à l'impression, menu compris.
   verifier(!papier.includes('Point de Vente') && !papier.includes('Consolidation') && !papier.includes('Importer Excel'),
     'catalogue imprimé : ni menu, ni barre d’outils, ni bandeau de l’application');
@@ -460,6 +604,29 @@ const texteContient = async (locator, attendu) => (await texteDe(locator)).inclu
   await page.locator('tbody tr', { hasText: 'SANITAIRE' }).waitFor();
   await page.locator('tbody tr', { hasText: 'CARREAU' }).waitFor();
   verifier((await page.locator('tbody tr').count()) === 4, 'onglet familles (dont familles créées par les imports)');
+
+  console.log('Import sans le droit de saisir un inventaire');
+  // Créer des articles n'est pas mettre du stock : sans « Saisir un
+  // inventaire », le stock initial du fichier n'entre pas, et la fenêtre le dit.
+  await simulerSession(page, { permissions: ['articles.lire', 'articles.ecrire', 'stock.lire'] });
+  await page.goto(`${BASE_URL}/#/articles`);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByTestId('importer-articles').waitFor();
+  const sansDroit = await ouvrirImport(page, 'SANS-DROIT.xls', classeurXls([
+    ['CODE', 'DESIGNATION', 'P. ACHAT', 'P. VENTE', 'STOCK_INITIAL'],
+    ['QUI-10', 'Crochet de fixation', 100, 150, 30],
+  ]));
+  await sansDroit.getByTestId('stock-import-sans-droit').waitFor();
+  verifier(await texteContient(sansDroit.getByTestId('stock-import-sans-droit'), 'votre rôle ne permet pas de saisir un inventaire')
+    && (await sansDroit.getByTestId('select-depot-import').count()) === 0
+    && !(await sansDroit.getByTestId('valider-import-articles').isDisabled()),
+    'sans droit : pas de dépôt à choisir, l’import des articles reste possible');
+  await sansDroit.getByTestId('valider-import-articles').click();
+  await page.locator('[aria-live]', { hasText: 'Stock initial de 1 article(s) non saisi' }).waitFor();
+  verifier((await page.evaluate(async () => {
+    const { db } = await import('/src/infrastructure/powersync/database.ts');
+    return (await db.get("SELECT COUNT(*) AS n FROM stocks s JOIN articles a ON a.id = s.article_id WHERE a.code = 'QUI-10'")).n;
+  })) === 0, 'sans droit : l’article est créé, son stock n’est pas entré, et l’avis le dit');
 
   // Le scénario coupe lui-même le réseau (`setOffline`) : une tentative de
   // synchronisation qui tombe dans cette fenêtre se plaint en console. C'est la

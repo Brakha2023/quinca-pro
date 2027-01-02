@@ -104,11 +104,25 @@ export interface LigneImportArticle {
   prix_achat: number;
   prix_vente: number;
   famille_nom: string;
+  /** Quantité à mettre en stock à la création ; absente = rien n'entre. */
+  stock_initial?: number;
+  /** Seuil d'alerte de l'article (`stock_min`) ; absent = 0. */
+  stock_min?: number;
 }
 
 export interface ResultatImport {
   importes: number;
   ignores: Array<{ ligne: number; code: string; raison: string }>;
+  /** Le bon d'inventaire d'ouverture, quand du stock initial est entré. */
+  stockInitial: { reference: string; referenceCourte: string | null; articles: number } | null;
+  /** Articles créés avec un stock initial dans le fichier, mais sans dépôt pour l'accueillir. */
+  stockNonSaisi: number;
+}
+
+/** Ce que le stock initial des lignes retenues fait entrer : combien d'articles, combien d'unités. */
+export function stockInitialDesLignes(lignes: readonly LigneImportArticle[]): { articles: number; quantite: number } {
+  const avecStock = lignes.filter((l) => (l.stock_initial ?? 0) > 0);
+  return { articles: avecStock.length, quantite: avecStock.reduce((t, l) => t + (l.stock_initial ?? 0), 0) };
 }
 
 /**
@@ -132,6 +146,11 @@ export function preparerImport(
       ignores.push({ ligne: numero, code, raison: 'code déjà présent dans le catalogue' });
     } else if (vus.has(code)) {
       ignores.push({ ligne: numero, code, raison: 'code en double dans le fichier' });
+    } else if ((ligne.stock_initial ?? 0) < 0) {
+      // Un stock ne commence pas en négatif : ce serait vendre avant d'avoir.
+      ignores.push({ ligne: numero, code, raison: 'stock initial négatif' });
+    } else if ((ligne.stock_min ?? 0) < 0) {
+      ignores.push({ ligne: numero, code, raison: 'stock minimum négatif' });
     } else {
       vus.add(code);
       valides.push({ ...ligne, code, designation: ligne.designation.trim() });

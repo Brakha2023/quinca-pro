@@ -6,6 +6,15 @@ import {
 } from '../../../core/articles';
 import { usagesArticleServeur } from '../../supabase/usagesArticle';
 import { BaseRepository } from './BaseRepository';
+import { StockRepository, type ContexteMouvement } from './StockRepository';
+
+/** Où et au nom de qui entre le stock initial d'un import (voir `importMany`). */
+export interface StockInitialImport {
+  ctx: ContexteMouvement;
+  depotId: string;
+  /** Le motif du bon d'ouverture : il dit d'où vient ce stock. */
+  motif: string;
+}
 
 export interface FiltresArticles {
   recherche?: string;
@@ -68,6 +77,21 @@ export const ARTICLE_QUERY = 'SELECT * FROM articles WHERE id = ?';
  * avec eux le prix tapé au comptoir (voir `core/ventes/prixTicket`).
  */
 export const PRIX_ARTICLES_QUERY = 'SELECT id, prix_achat, prix_vente, prix_vip FROM articles WHERE filiale_id = ?';
+
+/**
+ * Lignes de stock de la filiale avec le nom du dépôt, pour la colonne
+ * « Dépôt » de la liste des articles (voir `core/articles/depotsArticle`).
+ *
+ * Une requête à part plutôt qu'une sous-requête dans `articlesQuery` : une
+ * vente touche le stock, et ce n'est pas une raison de relire tout le
+ * catalogue. Les lignes à zéro sont écartées côté domaine, en millièmes.
+ */
+export const DEPOTS_DES_ARTICLES_QUERY = `
+  SELECT s.article_id, d.nom AS depot_nom, s.quantite
+  FROM stocks s
+  JOIN depots d ON d.id = s.depot_id
+  WHERE s.filiale_id = ?
+  ORDER BY d.nom`;
 
 /** Stock de l'article dépôt par dépôt, pour la fiche article. */
 export const STOCK_ARTICLE_QUERY = `
@@ -244,21 +268,29 @@ export class ArticlesRepository extends BaseRepository {
     return rows.length > 0;
   }
 
+  /** Les codes du catalogue, en majuscules : la fenêtre d'import annonce ce qui sera écarté avant qu'on valide. */
+  async codesExistants(filialeId: string, lecteur: Pick<Transaction, 'getAll'> = this.db): Promise<Set<string>> {
+    const rows = await lecteur.getAll<{ code: string | null }>('SELECT code FROM articles WHERE filiale_id = ?', [filialeId]);
+    return new Set(rows.map((r) => (r.code ?? '').toUpperCase()));
+  }
+
   /**
    * Import en masse dans une seule transaction locale. Les codes déjà présents
    * sont ignorés (jamais écrasés) ; les familles inconnues sont créées.
+   *
+   * Le stock initial des articles créés entre par un bon d'inventaire dans le
+   * dépôt de `stock`, dans la même transaction : un article sans son stock, ou
+   * un stock sans son article, ne peut pas rester à moitié écrit. Sans
+   * `stock`, rien n'entre, et le résultat compte les articles concernés —
+   * c'est l'écran qui décide, selon les droits de l'utilisateur.
    */
-  async importMany(filialeId: string, lignes: LigneImportArticle[]): Promise<ResultatImport> {
+  async importMany(filialeId: string, lignes: LigneImportArticle[], stock: StockInitialImport | null = null): Promise<ResultatImport> {
     return this.db.writeTransaction(async (tx) => {
-      const codesExistants = new Set(
-        (await tx.getAll<{ code: string }>('SELECT code FROM articles WHERE filiale_id = ?', [filialeId])).map((r) =>
-          (r.code ?? '').toUpperCase(),
-        ),
-      );
-      const { valides, ignores } = preparerImport(lignes, codesExistants);
+      const { valides, ignores } = preparerImport(lignes, await this.codesExistants(filialeId, tx));
       const famillesParNom = await this.chargerFamillesParNom(tx, filialeId);
       const now = this.maintenant();
 
+      const stockOuverture: Array<{ article_id: string; quantite: number; cout_unitaire: number | null }> = [];
       for (const ligne of valides) {
         const nomFamille = ligne.famille_nom.trim().toUpperCase() || 'DIVERS';
         let familleId = famillesParNom.get(nomFamille);
@@ -271,14 +303,27 @@ export class ArticlesRepository extends BaseRepository {
           famillesParNom.set(nomFamille, familleId);
         }
 
+        const articleId = this.nouvelId();
         await tx.execute(
           `INSERT INTO articles (id, code, designation, famille_id, prix_achat, prix_vente, tva, stock_min, stock_max, unite, filiale_id, est_actif, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, 18, 0, 0, 'PIECE', ?, 1, ?, ?)`,
-          [this.nouvelId(), ligne.code, ligne.designation, familleId, ligne.prix_achat, ligne.prix_vente, filialeId, now, now],
+           VALUES (?, ?, ?, ?, ?, ?, 18, ?, 0, 'PIECE', ?, 1, ?, ?)`,
+          [articleId, ligne.code, ligne.designation, familleId, ligne.prix_achat, ligne.prix_vente, ligne.stock_min ?? 0, filialeId, now, now],
         );
+        if ((ligne.stock_initial ?? 0) > 0) {
+          stockOuverture.push({ article_id: articleId, quantite: ligne.stock_initial ?? 0, cout_unitaire: ligne.prix_achat > 0 ? ligne.prix_achat : null });
+        }
       }
 
-      return { importes: valides.length, ignores };
+      if (!stock || stockOuverture.length === 0) {
+        return { importes: valides.length, ignores, stockInitial: null, stockNonSaisi: stockOuverture.length };
+      }
+      const bon = await new StockRepository(this.db).stockOuvertureDansTransaction(tx, stock.ctx, stock.depotId, stockOuverture, stock.motif);
+      return {
+        importes: valides.length,
+        ignores,
+        stockInitial: bon && { ...bon, articles: stockOuverture.length },
+        stockNonSaisi: 0,
+      };
     });
   }
 

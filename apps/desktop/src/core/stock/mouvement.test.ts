@@ -29,6 +29,22 @@ describe('appliquerMouvement', () => {
     expect(r).toMatchObject({ quantite_avant: 12, quantite_apres: 9, quantite: -3 });
   });
 
+  it('inventaire sans coût : le coût moyen ne bouge pas, même quand il trouve davantage', () => {
+    const r = appliquerMouvement({ quantite: 10, quantite_reservee: 0, cout_moyen: 1000 }, 'INVENTAIRE', 15);
+    expect(r).toMatchObject({ quantite_apres: 15, cout_moyen: 1000 });
+  });
+
+  it('inventaire valorisé (stock d’ouverture) : le surplus entre à son coût, comme au serveur', () => {
+    expect(appliquerMouvement({ quantite: 0, quantite_reservee: 0, cout_moyen: 0 }, 'INVENTAIRE', 120, 4500))
+      .toMatchObject({ quantite_apres: 120, quantite: 120, cout_moyen: 4500 });
+    // 10 à 1 000 F, 5 de plus à 1 600 F : (10 × 1 000 + 5 × 1 600) / 15 = 1 200 F.
+    expect(appliquerMouvement({ quantite: 10, quantite_reservee: 0, cout_moyen: 1000 }, 'INVENTAIRE', 15, 1600).cout_moyen).toBe(1200);
+  });
+
+  it('inventaire valorisé qui trouve moins : un manque ne change pas ce que vaut le reste', () => {
+    expect(appliquerMouvement({ quantite: 10, quantite_reservee: 0, cout_moyen: 1000 }, 'INVENTAIRE', 4, 9999).cout_moyen).toBe(1000);
+  });
+
   it('refuse les quantités invalides', () => {
     const etat = { quantite: 0, quantite_reservee: 0, cout_moyen: 0 };
     expect(() => appliquerMouvement(etat, 'ENTREE_ACHAT', 0)).toThrow();
